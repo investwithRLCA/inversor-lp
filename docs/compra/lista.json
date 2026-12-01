@@ -1,1 +1,204 @@
-{"v": 2, "mes": "", "prueba": false, "secciones": {}, "nota": "Aún no hay ninguna lista real publicada."}
+{
+ "v": 2,
+ "script_minimo": 1,
+ "mes": "2026-12",
+ "prueba": false,
+ "datos_a": "2026-12-01",
+ "generado": "2026-12-01T16:36:13+00:00",
+ "precios_de": "2026-12-01 (precios del informe)",
+ "eurusd": 1.0907,
+ "margen": 0.98,
+ "decimales": 3,
+ "tope_posicion": 0.25,
+ "t212_comprobado": true,
+ "secciones": {
+  "lynch_p": {
+   "ordenes": [
+    {
+     "empresa": "YELP",
+     "ticker": "YELP_US_EQ",
+     "precio_usd": 19.42
+    },
+    {
+     "empresa": "LRN",
+     "ticker": "LRN_US_EQ",
+     "precio_usd": 78.57
+    },
+    {
+     "empresa": "TBBK",
+     "ticker": "TBBK_US_EQ",
+     "precio_usd": 46.42
+    },
+    {
+     "empresa": "AX",
+     "ticker": "AX_US_EQ",
+     "precio_usd": 86.0
+    },
+    {
+     "empresa": "EZPW",
+     "ticker": "EZPW_US_EQ",
+     "precio_usd": 23.52
+    },
+    {
+     "empresa": "IDT",
+     "ticker": "IDT_US_EQ",
+     "precio_usd": 72.2
+    },
+    {
+     "empresa": "XPEL",
+     "ticker": "XPEL_US_EQ",
+     "precio_usd": 39.17
+    },
+    {
+     "empresa": "BUKS",
+     "ticker": "BUKS_US_EQ",
+     "precio_usd": 5.28
+    },
+    {
+     "empresa": "IBEX",
+     "ticker": "IBEX_US_EQ",
+     "precio_usd": 58.97
+    },
+    {
+     "empresa": "TILE",
+     "ticker": "TILE_US_EQ",
+     "precio_usd": 31.76
+    },
+    {
+     "empresa": "ELA",
+     "ticker": "ELA_US_EQ",
+     "precio_usd": 12.38
+    }
+   ],
+   "pausada": false,
+   "quitadas_no_en_trading212": []
+  },
+  "calidad_g": {
+   "ordenes": [
+    {
+     "empresa": "ADBE",
+     "ticker": "ADBE_US_EQ",
+     "precio_usd": 223.0
+    },
+    {
+     "empresa": "PAYC",
+     "ticker": "PAYC_US_EQ",
+     "precio_usd": 237.01
+    },
+    {
+     "empresa": "INTU",
+     "ticker": "INTU_US_EQ",
+     "precio_usd": 266.94
+    },
+    {
+     "empresa": "QLYS",
+     "ticker": "QLYS_US_EQ",
+     "precio_usd": 212.52
+    },
+    {
+     "empresa": "PCTY",
+     "ticker": "PCTY_US_EQ",
+     "precio_usd": 179.81
+    },
+    {
+     "empresa": "RMD",
+     "ticker": "RMD_US_EQ",
+     "precio_usd": 237.54
+    },
+    {
+     "empresa": "EXEL",
+     "ticker": "EXEL_US_EQ",
+     "precio_usd": 67.87
+    },
+    {
+     "empresa": "TEL",
+     "ticker": "TEL_US_EQ",
+     "precio_usd": 218.16
+    },
+    {
+     "empresa": "NTES",
+     "ticker": "NTES_US_EQ",
+     "precio_usd": 104.76
+    },
+    {
+     "empresa": "CAMT",
+     "ticker": "CAMT_US_EQ",
+     "precio_usd": 107.45
+    },
+    {
+     "empresa": "FTI",
+     "ticker": "FTI_US_EQ",
+     "precio_usd": 61.74
+    },
+    {
+     "empresa": "UI",
+     "ticker": "UBNT_US_EQ",
+     "precio_usd": 707.69
+    },
+    {
+     "empresa": "RMBS",
+     "ticker": "RMBS_US_EQ",
+     "precio_usd": 79.59
+    },
+    {
+     "empresa": "ACGL",
+     "ticker": "ACGL_US_EQ",
+     "precio_usd": 107.22
+    },
+    {
+     "empresa": "CPAY",
+     "ticker": "FLT_US_EQ",
+     "precio_usd": 451.11
+    }
+   ],
+   "pausada": false,
+   "quitadas_no_en_trading212": []
+  },
+  "dividendos": {
+   "ordenes": [
+    {
+     "empresa": "RDN",
+     "ticker": "RDN_US_EQ",
+     "precio_usd": 36.29
+    },
+    {
+     "empresa": "WKC",
+     "ticker": "INT_US_EQ",
+     "precio_usd": 37.06
+    },
+    {
+     "empresa": "KFRC",
+     "ticker": "KFRC_US_EQ",
+     "precio_usd": 53.32
+    },
+    {
+     "empresa": "HTH",
+     "ticker": "HTH_US_EQ",
+     "precio_usd": 35.19
+    },
+    {
+     "empresa": "TRN",
+     "ticker": "TRN_US_EQ",
+     "precio_usd": 31.5
+    },
+    {
+     "empresa": "HOG",
+     "ticker": "HOG_US_EQ",
+     "precio_usd": 34.53
+    },
+    {
+     "empresa": "UPBD",
+     "ticker": "RCII_US_EQ",
+     "precio_usd": 28.46
+    },
+    {
+     "empresa": "TK",
+     "ticker": "TK_US_EQ",
+     "precio_usd": 13.68
+    }
+   ],
+   "pausada": false,
+   "quitadas_no_en_trading212": []
+  }
+ }
+}
