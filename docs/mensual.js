@@ -53,6 +53,8 @@
     const op = { id: o.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
                  fecha, ticker, tipo, acciones, precio, comision };
     if (PAQUETES.includes(o.paq)) op.paq = o.paq;          // opcional: de qué paquete salió la compra
+    const fx = Number(o.fx);
+    if (fx > 0.3 && fx < 5) op.fx = fx;                     // opcional: dólares por euro el día de la operación
     return { op };
   }
 
@@ -540,13 +542,47 @@
     }
     if (!d || typeof d.id !== "string" || !/^\d{4}-\d{2}$/.test(d.mes || "") || !Array.isArray(d.compras)) return null;
     const compras = d.compras.filter((c) => c && typeof c.t === "string" && Number(c.q) > 0 && Number(c.p) > 0 && typeof c.s === "string");
-    return { id: d.id, mes: d.mes, entorno: d.entorno === "demo" ? "demo" : "live", fecha: /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || "") ? d.fecha : null, compras };
+    const fx = Number(d.fx);
+    return { id: d.id, mes: d.mes, entorno: d.entorno === "demo" ? "demo" : "live", fecha: /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || "") ? d.fecha : null, compras,
+             fx: fx > 0.3 && fx < 5 ? fx : null };
   }
 
   /** Operaciones de la cartera a partir de la compra del iPhone. */
-  function opsDeCompraIphone(compra, fechaDefecto) {
+  function opsDeCompraIphone(compra, fechaDefecto, fxDefecto) {
+    const fx = compra.fx || fxDefecto || null;              // el cambio con el que compró el iPhone (o el de la lista)
     return (compra.compras || []).map((c) => ({ tipo: "compra", ticker: String(c.t).toUpperCase(), acciones: Number(c.q),
-      precio: Number(c.p), comision: 0, fecha: compra.fecha || fechaDefecto, paq: c.s }));
+      precio: Number(c.p), comision: 0, fecha: compra.fecha || fechaDefecto, paq: c.s, ...(fx ? { fx } : {}) }));
+  }
+
+  // ───────────────────────── en euros ─────────────────────────
+  // Las acciones cotizan en dólares y las operaciones se guardan en dólares; tú pagas en euros. Cada operación
+  // lleva el cambio de su día (fx = dólares por euro); las que no lo tengan usan `fxDefecto`.
+
+  /** Las operaciones con precio y comisión en euros (al cambio de cada una). */
+  function opsEnEuros(ops, fxDefecto) {
+    return ops.map((o) => {
+      const fx = o.fx > 0 ? o.fx : fxDefecto;
+      return fx > 0 ? { ...o, precio: o.precio / fx, comision: (o.comision || 0) / fx } : null;
+    }).filter(Boolean);
+  }
+
+  /** El marcador frente al S&P 500, en euros. Mismos flujos en dólares que `marcador` (poner los mismos euros el
+   *  mismo día en el S&P 500 compra los mismos dólares), valor de hoy pasado a euros al cambio de hoy, y lo que
+   *  pusiste, al cambio de cada día. Así la ganancia y la rentabilidad anual incluyen lo que ha movido el dólar. */
+  function marcadorEnEuros(ops, empresas, spy, hoy, fxDefecto, fxHoy) {
+    const mk = marcador(ops, empresas, spy, hoy);
+    if (!mk || !(fxHoy > 0)) return null;
+    const opsE = opsEnEuros(ops, fxDefecto);
+    if (opsE.length !== ops.length) return null;
+    const cf = opsE.map((o) => ({ fecha: o.fecha, v: o.tipo === "compra" ? -(o.acciones * o.precio + o.comision) : o.acciones * o.precio - o.comision }))
+      .sort((a, b) => a.fecha.localeCompare(b.fecha)).map((f) => ({ t: ms(f.fecha), v: f.v }));
+    const neto = -cf.reduce((s, f) => s + f.v, 0);
+    const fin = hoy || mk.spyHasta;
+    const vU = mk.usuario.valor / fxHoy, vS = mk.spy.valor / fxHoy;
+    return { ...mk, aportadoNeto: neto,
+             usuario: { valor: vU, ganancia: vU - neto, xirr: xirr([...cf, { t: ms(fin), v: vU }]) },
+             spy: { valor: vS, ganancia: vS - neto, xirr: xirr([...cf, { t: ms(fin), v: vS }]) },
+             diferencia: vU - vS };
   }
 
   const API = {
@@ -556,6 +592,7 @@
     avisosDosMeses, avisosVentaConPerdida, repartir, xirr, precioSpy, marcador,
     tickerT212, pesosTarta, cuerpoTarta, enlaceAtajoT212, comprasDeTarta,
     MIN_ORDEN_EUR, MAX_IMPORTE_MES, PREFIJO_COMPRA, mesSiguiente, mesDe, importeDelMes, normalizarReparto, planCompra, aB64url, deB64url, leerCompraIphone, opsDeCompraIphone,
+    opsEnEuros, marcadorEnEuros,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.Mensual = API;

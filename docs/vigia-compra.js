@@ -15,7 +15,7 @@
 // Una compra por mes y cuenta (si quieres otra, te lo pregunta). Tu importe, tu reparto y lo que ya
 // tienes se guardan solo en este iPhone. Lo único que sale de aquí son las órdenes a Trading 212.
 
-const VERSION = 10;
+const VERSION = 11;
 const NOMBRE = "Vigia Compra";
 const LISTA_POR_DEFECTO = "https://investwithrlca.github.io/inversor-lp/compra/lista.json";
 const API = { live: "https://live.trading212.com", demo: "https://demo.trading212.com" };
@@ -640,7 +640,9 @@ async function comprarSinCandado(manual) {
     return "fallo";
   }
   const veces = (est.repeticiones || {})[id] || 1;
+  // fx: dólares por euro con los que se calculó esta compra (el de ese momento), para llevar la cartera en euros
   const compra = { id: veces > 1 ? `${id}#${veces}` : id, mes, entorno: ent, fecha: hoy(),
+                   fx: Number(lista.eurusd) > 0 ? Number(lista.eurusd) : undefined,
                    compras: buenas.map((r) => ({ t: r.empresa, q: r.cantidad, p: r.precio_usd, s: r.seccion })) };
   est.compras[id] = { estado: "hecho", fecha: hoy(), inicio: est.compras[id].inicio, compra,
                       resultados: resultados.map((r) => ({ empresa: r.empresa, cantidad: r.cantidad, ok: !!r.ok, dudosa: !!r.dudosa, motivo: r.motivo || null })) };

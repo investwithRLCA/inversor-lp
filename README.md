@@ -335,7 +335,8 @@ mes, su tarjeta en *Este mes* y en *Fichas* se rellena de verde (sube) o rojo (b
 Abajo, como en una app: **Este mes** (la compra del mes en tres pasos: lista publicada → «Comprar ahora» →
 «Pegar compra del iPhone», con el estado de cada uno), **Empresas** (las elegidas del mes por sección, cada una se
 abre para ver sus cifras; y «Todas las fichas» del bot con sus filtros), **Cartera** (valor, resultado, por sección,
-frente al S&P 500, lo que hay que revisar y, plegado, el resto) y **Más** (preparar el iPhone, cómo funciona la compra,
+frente al S&P 500, lo que hay que revisar y, plegado, el resto; todo en euros: lo puesto, al cambio euro/dólar de
+cada compra —el script del iPhone lo apunta desde la v11— y lo que vale, al cambio de hoy de la lista del mes) y **Más** (preparar el iPhone, cómo funciona la compra,
 seguimiento, autocorrección, reglas y ajustes). Lo detallado está siempre plegado. `#mes`, `#empresas`, `#fichas`,
 `#cartera` y `#mas` abren cada pestaña (`#mensual`, el del aviso del móvil, abre «Este mes»).
 

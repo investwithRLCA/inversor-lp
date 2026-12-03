@@ -67,13 +67,40 @@
   // ───────────── piezas de pantalla ─────────────
   function chip(texto, clase) { return `<span class="m-chip ${clase || ""}">${esc(texto)}</span>`; }
 
+  /** Dólares por euro de ahora: el de la lista del mes (se pone al día cada hora con la bolsa abierta) o el último visto. */
+  function fxAhora() {
+    const v = listaPublica && Number(listaPublica.eurusd);
+    if (v > 0.3 && v < 5) return v;
+    const g = cfg.fx && Number(cfg.fx.v);
+    return g > 0.3 && g < 5 ? g : null;
+  }
+
+  /** Tu cartera valorada. Por dentro en dólares (las acciones cotizan en dólares: así se reparte y se revisa);
+   *  para enseñarla, en euros: lo que pusiste, al cambio de cada compra, y lo que vale, al cambio de hoy. */
   function valoresPos() {
     const calc = M.calcular(ops);
     const val = M.valorar(calc.posiciones, informe ? informe.empresas : {}, M.hoyISO());
     const valorPos = {};
     val.filas.forEach((f) => { if (f.valor != null) valorPos[f.ticker] = f.valor; });
-    return { calc, val, valorPos };
+    const fx = fxAhora();
+    const calcE = fx ? M.calcular(M.opsEnEuros(ops, fx)) : null;
+    val.filas.forEach((f) => {
+      const pe = calcE && calcE.posiciones[f.ticker];
+      f.costeEur = pe ? pe.coste : null;
+      f.valorEur = f.valor != null && fx ? f.valor / fx : null;
+      f.plEur = f.valorEur != null && f.costeEur != null ? f.valorEur - f.costeEur : null;
+      f.plPctEur = f.plEur != null && f.costeEur > 0 ? f.valorEur / f.costeEur - 1 : null;
+      f.posEur = pe || null;
+    });
+    return { calc, val, valorPos, fx };
   }
+  /** Totales en euros de unas filas (solo las que tienen precio). */
+  function totalesEur(filas) {
+    const v = filas.filter((f) => f.valorEur != null && f.costeEur != null);
+    const valor = v.reduce((s, f) => s + f.valorEur, 0), coste = v.reduce((s, f) => s + f.costeEur, 0);
+    return { valor, coste, r: coste > 0 ? valor / coste - 1 : null };
+  }
+  const fxTexto = (fx) => `1 € = ${num(fx, 4)} $`;
 
   const NOMBRE_CORTO = { lynch_p: "Pequeñas", calidad_g: "Grandes", lynch_g: "Grandes (Lynch)", dividendos: "Dividendos" };
   const NOMBRE_PAQ = { corto: "1–3 años", medio: "3–5 años", largo: "5+ años", lynch_g: "Lynch grandes", lynch_p: "Pequeñas (Lynch)", calidad_g: "Grandes (calidad)", dividendos: "Dividendos" };
@@ -346,6 +373,12 @@
       listaFallo = !r.ok;
     } catch (e) { listaPublica = null; listaFallo = true; }
     listaEstado = "ok";
+    const fx = listaPublica && Number(listaPublica.eurusd);
+    if (fx > 0.3 && fx < 5) {
+      cfg.fx = { v: fx, de: listaPublica.precios_de || listaPublica.generado || "" }; guardar(CLAVE_CFG, cfg);
+      // Las operaciones de antes (sin cambio guardado) se quedan con el de hoy: así su coste en euros ya no se mueve.
+      if (ops.some((o) => !(o.fx > 0))) { ops = ops.map((o) => (o.fx > 0 ? o : { ...o, fx })); guardar(CLAVE_OPS, ops); }
+    }
     pintar();
   }
   /** Al volver a Vigía (desde Scriptable o desde el aviso del móvil): recarga la lista si aún no era la de este
@@ -518,16 +551,14 @@
 
   /** La cartera en una línea, en «Este mes». */
   function resumenCartera() {
-    const { val } = valoresPos();
-    const filas = val.filas.filter((f) => f.valor != null);
-    if (!filas.length) return "";
-    const valor = filas.reduce((s, f) => s + f.valor, 0), coste = filas.reduce((s, f) => s + f.coste, 0);
-    const r = coste > 0 ? valor / coste - 1 : null;
-    const mk = ops.length ? M.marcador(ops, informe.empresas, informe.spy, informe.datos_a) : null;
+    const { val, fx } = valoresPos();
+    const { valor, r } = totalesEur(val.filas);
+    if (!fx || !(valor > 0)) return "";
+    const mk = ops.length ? M.marcadorEnEuros(ops, informe.empresas, informe.spy, informe.datos_a, fx, fx) : null;
     return `<button class="m-card m-mini-cartera" data-accion="ir" data-vista="cartera">
       <span class="m-mini-t">Mi cartera</span>
-      <span class="m-mini-v num">${usd(valor, 0)} <span class="${(r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${r != null ? signo(r * 100, 1) + " %" : ""}</span></span>
-      ${mk ? `<span class="m-dim">${mk.diferencia >= 0 ? "Por delante" : "Por detrás"} del S&amp;P 500 en ${usd(Math.abs(mk.diferencia), 0)}</span>` : ""}
+      <span class="m-mini-v num">${eur(valor, 0)} <span class="${(r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${r != null ? signo(r * 100, 1) + " %" : ""}</span></span>
+      ${mk ? `<span class="m-dim">${mk.diferencia >= 0 ? "Por delante" : "Por detrás"} del S&amp;P 500 en ${eur(Math.abs(mk.diferencia), 0)}</span>` : ""}
     </button>`;
   }
   const pct2 = (inf) => pct((inf && inf.parametros && inf.parametros.tope_posicion) || 0.25);
@@ -553,7 +584,7 @@
         <li><strong>Cuándo:</strong> el día 1 de cada mes, en cuanto termina el informe, Vigía publica la lista del mes y te avisa en el móvil. Luego, cada hora con la bolsa de EE. UU. abierta, le pone los precios al día (mismas empresas). Tú compras cuando quieras ese mes. Si la bolsa está cerrada, Trading 212 deja la orden pendiente hasta que abre y reserva un poco más (≈5 %) hasta entonces.</li>
         <li><strong>Euros y dólares:</strong> pagas en euros y Trading 212 convierte solo (0,15 %). Su API pide número de acciones, así que el iPhone lo calcula con el precio y el cambio <strong>de ese momento</strong>. Se gasta el 98 % para que una subida o la comisión no dejen la última orden sin saldo.</li>
         <li><strong>Reparto:</strong> tu importe se divide entre secciones con tus porcentajes y, dentro de cada una, a partes iguales entre sus empresas sin pasar del ${esc(pct2(informe))} de tu cartera por empresa. Una sección en pausa no se invierte: ese dinero se queda en la cuenta.</li>
-        <li><strong>Tu cartera:</strong> al terminar, el iPhone deja la compra copiada; «Pegar compra del iPhone» la guarda en Cartera. Se guarda solo en este iPhone, dentro de Vigía (no en Safari si usas el icono de la pantalla de inicio, y al revés): ábrelo siempre del mismo sitio.</li>
+        <li><strong>Tu cartera:</strong> al terminar, el iPhone deja la compra copiada; «Pegar compra del iPhone» la guarda en Cartera. Va en euros: lo que pusiste, al cambio euro/dólar del momento de cada compra, y lo que vale, al de hoy (así el resultado incluye lo que se mueve el dólar). Se guarda solo en este iPhone, dentro de Vigía (no en Safari si usas el icono de la pantalla de inicio, y al revés): ábrelo siempre del mismo sitio.</li>
         <li><strong>Seguridad:</strong> esta página no puede comprar sola: siempre confirmas en el iPhone. Si pulsas otra vez el mismo mes, te pregunta; si algo se corta a mitad, no repite; las listas de prueba nunca se compran con dinero real; tu importe, tu cartera y tu clave se quedan en tu iPhone.</li>
       </ul>`;
   }
@@ -631,17 +662,19 @@
       pegarManual = false;
       avisar(`Esta compra de ${nombreMes(c.mes)} ya estaba guardada en tu cartera. No se ha duplicado.`, "ok", "cartera"); return;
     }
-    const nuevas = M.opsDeCompraIphone(c, M.hoyISO()).map((o) => M.normalizarOperacion(o).op).filter(Boolean);
+    const nuevas = M.opsDeCompraIphone(c, M.hoyISO(), fxAhora()).map((o) => M.normalizarOperacion(o).op).filter(Boolean);
     if (!nuevas.length) { avisar("Esa compra no trae operaciones válidas.", "mal"); return; }
     const usdTotal = nuevas.reduce((s, o) => s + o.acciones * o.precio, 0);
-    if (!window.confirm(`¿Guardar en tu cartera ${nuevas.length} compras de ${nombreMes(c.mes)} (≈ ${usd(usdTotal, 0)})?\n\nSe guardan solo en este iPhone, con el precio de la lista (el de Trading 212 será parecido).`)) return;
+    const fxC = nuevas[0].fx || fxAhora();
+    const total = fxC ? eur(usdTotal / fxC, 0) : usd(usdTotal, 0);
+    if (!window.confirm(`¿Guardar en tu cartera ${nuevas.length} compras de ${nombreMes(c.mes)} (≈ ${total})?\n\nSe guardan solo en este iPhone, con el precio al que compró el iPhone (el de Trading 212 será casi igual).`)) return;
     ops = [...ops, ...nuevas]; guardar(CLAVE_OPS, ops);
     a.apuntadas = [...a.apuntadas, c.id].slice(-36);
-    a.ultima = { id: c.id, mes: c.mes, n: nuevas.length, fecha: M.hoyISO(), usd: Math.round(usdTotal * 100) / 100 };
+    a.ultima = { id: c.id, mes: c.mes, n: nuevas.length, fecha: M.hoyISO(), usd: Math.round(usdTotal * 100) / 100, eur: fxC ? Math.round(usdTotal / fxC * 100) / 100 : null };
     guardarAuto(a);
     pegarManual = false;
     if (!almacenamientoOk) { avisar("Este navegador no deja guardar datos (¿modo privado?): la compra se perderá al cerrar.", "mal"); return; }
-    avisar(`Guardadas en tu cartera las ${nuevas.length} compras de ${nombreMes(c.mes)} (≈ ${usd(usdTotal, 0)}).`, "ok", "cartera");
+    avisar(`Guardadas en tu cartera las ${nuevas.length} compras de ${nombreMes(c.mes)} (≈ ${total}).`, "ok", "cartera");
   }
 
   /** Buenas, pero no están en Trading 212: se enseñan y NO se invierten (el informe ya les quitó la plaza). */
@@ -845,25 +878,30 @@
   }
 
   function vistaCartera() {
-    const { calc, val } = valoresPos();
+    cargarListaPublica();                      // de ahí sale el cambio euro/dólar de hoy
+    const { calc, val, fx } = valoresPos();
     const a = autoCfg();
     let h = `<h2 class="m-vista-t">Mi cartera</h2>`;
     const botones = `<div class="m-acciones m-acciones-2"><button class="m-btn" data-accion="autopegar">Pegar compra del iPhone</button></div>${cuadroPegar()}`;
     if (!val.filas.length) {
       h += `<div class="m-vacio"><p><strong>Aún no hay nada apuntado.</strong></p>
         <p>Después de comprar en Trading 212, el iPhone deja la compra copiada: pulsa «Pegar compra del iPhone» y se guarda aquí.</p></div>${botones}`;
+    } else if (!fx) {
+      h += listaEstado === "ok"
+        ? `<div class="m-aviso">No he podido cargar el cambio euro/dólar (¿sin conexión?): vuelve a abrir Cartera en un momento.</div>${botones}`
+        : `<div class="carga">Cargando…</div>`;
     } else {
-      const valorV = val.filas.filter((f) => f.valor != null);
-      const valor = valorV.reduce((s, f) => s + f.valor, 0), costeV = valorV.reduce((s, f) => s + f.coste, 0);
-      h += `<div class="m-resumen"><div><span class="m-et">Valor</span><span class="num">${usd(valor, 0)}</span></div>
-            <div><span class="m-et">Has puesto</span><span class="num">${usd(costeV, 0)}</span></div>
-            <div><span class="m-et">Resultado</span><span class="num ${valor - costeV >= 0 ? "m-pos" : "m-neg"}">${signo(costeV > 0 ? (valor / costeV - 1) * 100 : null, 1)} %</span></div></div>`;
-      const mk = ops.length && informe ? M.marcador(ops, informe.empresas, informe.spy, informe.datos_a) : null;
+      const T = totalesEur(val.filas);
+      h += `<div class="m-resumen"><div><span class="m-et">Valor</span><span class="num">${eur(T.valor, 0)}</span></div>
+            <div><span class="m-et">Has puesto</span><span class="num">${eur(T.coste, 0)}</span></div>
+            <div><span class="m-et">Resultado</span><span class="num ${(T.r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${T.r != null ? signo(T.r * 100, 1) + " %" : "—"}</span></div></div>`;
+      const mk = ops.length && informe ? M.marcadorEnEuros(ops, informe.empresas, informe.spy, informe.datos_a, fx, fx) : null;
       if (mk) {
-        h += `<p class="${mk.diferencia >= 0 ? "m-pos" : "m-neg"} m-marcador"><strong>${mk.diferencia >= 0 ? "Vas por delante" : "Vas por detrás"} del S&amp;P 500 en ${usd(Math.abs(mk.diferencia), 0)}</strong>
+        h += `<p class="${mk.diferencia >= 0 ? "m-pos" : "m-neg"} m-marcador"><strong>${mk.diferencia >= 0 ? "Vas por delante" : "Vas por detrás"} del S&amp;P 500 en ${eur(Math.abs(mk.diferencia), 0)}</strong>
           <span class="m-dim">${mk.anualizable ? "" : " · llevas menos de 6 meses: aún es ruido"}</span></p>`;
       }
-      if (a.ultima) h += `<p class="m-dim">Última compra guardada: ${esc(nombreMes(a.ultima.mes))}, ${a.ultima.n} empresas, el ${esc(diaCorto(a.ultima.fecha))}.</p>`;
+      h += `<p class="m-dim">${informe ? `Con los precios del informe (${esc(diaCorto(informe.datos_a))}) y` : "Con"} el cambio de hoy, ${esc(fxTexto(fx))}. Lo que has puesto va al cambio del día de cada compra.</p>`;
+      if (a.ultima) h += `<p class="m-dim">Última compra guardada: ${esc(nombreMes(a.ultima.mes))}, ${a.ultima.n} empresas${a.ultima.eur ? ` por unos ${esc(eur(a.ultima.eur, 0))}` : ""}, el ${esc(diaCorto(a.ultima.fecha))}.</p>`;
       calc.errores.forEach((e) => (h += `<div class="m-aviso">${esc(e)}</div>`));
       h += "<!--por-seccion-->" + botones;
       const NIVEL = { rota: 0, revisar: 1, info: 2, ok: 3 };
@@ -873,12 +911,12 @@
         const abierta = abiertos.has("p:" + f.ticker);
         const clase = { rota: "m-mal", revisar: "m-warn", info: "", ok: "m-bien" }[r.nivel];
         const etiqueta = { rota: "Tesis rota", revisar: "Revisar", info: "Info", ok: "En orden" }[r.nivel];
-        const pos = calc.posiciones[f.ticker];
+        const pos = f.posEur;
         let imp = "";
-        if (f.precio != null) {
-          const sv = M.impuestoSiVende(pos, pos.acciones, f.precio, cfg.impuesto);
+        if (f.precio != null && pos) {
+          const sv = M.impuestoSiVende(pos, pos.acciones, f.precio / fx, cfg.impuesto);
           const avisos = M.avisosVentaConPerdida(f.ticker, ops, M.hoyISO(), sv.resultado < 0);
-          imp = `<p><strong>Si vendieras todo ahora:</strong> resultado ≈ ${signo(sv.resultado)} $, impuesto estimado ≈ ${usd(sv.impuesto)} (al ${pct(cfg.impuesto)}; aproximación, no asesoramiento fiscal).</p>` +
+          imp = `<p><strong>Si vendieras todo ahora:</strong> resultado ≈ ${signo(sv.resultado)} €, impuesto estimado ≈ ${eur(sv.impuesto)} (al ${pct(cfg.impuesto)}; aproximación, no asesoramiento fiscal).</p>` +
                 avisos.map((x) => `<p class="m-aviso">${esc(x)}</p>`).join("");
         }
         const ep = (informe && informe.empresas && informe.empresas[f.ticker]) || {};
@@ -886,10 +924,10 @@
         return `<article class="m-posicion ${abierta ? "abierta" : ""} ${cvp ? "cambio-" + cvp.tipo : ""}">
           <button class="m-cab m-cab-btn" data-accion="detallepos" data-t="${esc(f.ticker)}" aria-expanded="${abierta}">
             <span><span class="m-tk">${esc(f.ticker)} ${r.nivel !== "ok" ? chip(etiqueta, clase) : ""}</span><span class="m-nombre">${esc(f.nombre || "")}${f.paq ? " · " + esc(NOMBRE_CORTO[f.paq] || nombrePaq(f.paq)) : ""}</span>${etiquetaCambio(cvp)}</span>
-            <span class="m-precio num">${f.valor != null ? usd(f.valor, 0) : "—"}<small class="${(f.pl ?? 0) >= 0 ? "m-pos" : "m-neg"}">${f.plPct != null ? signo(f.plPct * 100, 1) + " %" : "sin precio"}</small></span>
+            <span class="m-precio num">${f.valorEur != null ? eur(f.valorEur, f.valorEur < 100 ? 2 : 0) : "—"}<small class="${(f.plEur ?? 0) >= 0 ? "m-pos" : "m-neg"}">${f.plPctEur != null ? signo(f.plPctEur * 100, 1) + " %" : "sin precio"}</small></span>
           </button>
           <div class="m-detalle">
-            <p class="m-dim">${num(f.acciones, 4)} acciones, coste medio ${num(f.costeMedio)} $${f.peso != null ? `, ${pct(f.peso)} de la cartera` : ""}, desde el ${esc(fecha(f.desde))}.</p>
+            <p class="m-dim">${num(f.acciones, 4)} acciones${f.costeEur != null ? ` por las que pusiste ${eur(f.costeEur)}` : ""} (precio medio ${num(f.costeMedio)} $, hoy ${f.precio != null ? num(f.precio) + " $" : "sin precio"})${f.peso != null ? `, ${pct(f.peso)} de la cartera` : ""}, desde el ${esc(fecha(f.desde))}.</p>
             ${r.motivos.map((x) => `<p>${esc(x)}</p>`).join("")}${imp}
             <div class="m-acciones"><button class="m-btn" data-accion="vender" data-t="${esc(f.ticker)}" data-p="${f.precio ?? ""}" data-a="${f.acciones}">Apuntar una venta</button></div>
             <p class="m-dim">Solo la apunta aquí: Vigía nunca vende en Trading 212.</p>
@@ -901,18 +939,19 @@
       const resto = ordenadas.filter((f) => !revisar.includes(f));
       if (resto.length) h += fila("car-empresas", revisar.length ? `El resto de empresas (${resto.length})` : `Empresas (${resto.length})`, "Valor y resultado de cada una", resto.map(tarjeta).join(""));
       let porSeccion = "";
-      const porPaq = M.resumenPorPaquete(val.filas);
-      if (Object.keys(porPaq).length > 1 || (Object.keys(porPaq).length === 1 && !porPaq.sin)) {
-        porSeccion = `<table class="m-tabla m-tabla-sec"><tr><th></th><th>Valor</th><th>Puesto</th><th>Resultado</th></tr>${[...ordenPaqs(), ...PAQS_RETIRADOS.filter((k) => !ordenPaqs().includes(k)), "sin"].filter((k) => porPaq[k]).map((k) => {
-          const o = porPaq[k], r = o.coste > 0 ? o.valor / o.coste - 1 : null;
-          return `<tr><td>${k === "sin" ? "Sin sección" : esc(NOMBRE_CORTO[k] || nombrePaq(k))}</td><td class="num">${usd(o.valor, 0)}</td><td class="num">${usd(o.coste, 0)}</td><td class="num"><span class="${(r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${r != null ? signo(r * 100, 1) + " %" : "—"}</span></td></tr>`;
+      const grupos = {};
+      val.filas.forEach((f) => { const k = f.paq || "sin"; (grupos[k] = grupos[k] || []).push(f); });
+      if (Object.keys(grupos).length > 1 || (Object.keys(grupos).length === 1 && !grupos.sin)) {
+        porSeccion = `<table class="m-tabla m-tabla-sec"><tr><th></th><th>Valor</th><th>Puesto</th><th>Resultado</th></tr>${[...ordenPaqs(), ...PAQS_RETIRADOS.filter((k) => !ordenPaqs().includes(k)), "sin"].filter((k) => grupos[k]).map((k) => {
+          const o = totalesEur(grupos[k]);
+          return `<tr><td>${k === "sin" ? "Sin sección" : esc(NOMBRE_CORTO[k] || nombrePaq(k))}</td><td class="num">${eur(o.valor, 0)}</td><td class="num">${eur(o.coste, 0)}</td><td class="num"><span class="${(o.r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${o.r != null ? signo(o.r * 100, 1) + " %" : "—"}</span></td></tr>`;
         }).join("")}</table>`;
       }
       if (mk) {
         h += fila("car-sp", "Frente al S&amp;P 500", "Tu mismo dinero, en las mismas fechas, en el índice", `<table class="m-tabla"><tr><th></th><th>Valor</th><th>Ganancia</th><th>Anual</th></tr>
-          <tr><td>Tu cartera</td><td class="num">${usd(mk.usuario.valor, 0)}</td><td class="num">${signo(mk.usuario.ganancia, 0)} $</td><td class="num">${mk.anualizable ? pct(mk.usuario.xirr, 1) : "—"}</td></tr>
-          <tr><td>S&amp;P 500</td><td class="num">${usd(mk.spy.valor, 0)}</td><td class="num">${signo(mk.spy.ganancia, 0)} $</td><td class="num">${mk.anualizable ? pct(mk.spy.xirr, 1) : "—"}</td></tr></table>
-          <p class="m-dim">Valorado a ${esc(fecha(informe.datos_a))}. Juzga a partir de 12-24 meses.</p>
+          <tr><td>Tu cartera</td><td class="num">${eur(mk.usuario.valor, 0)}</td><td class="num">${signo(mk.usuario.ganancia, 0)} €</td><td class="num">${mk.anualizable ? pct(mk.usuario.xirr, 1) : "—"}</td></tr>
+          <tr><td>S&amp;P 500</td><td class="num">${eur(mk.spy.valor, 0)}</td><td class="num">${signo(mk.spy.ganancia, 0)} €</td><td class="num">${mk.anualizable ? pct(mk.spy.xirr, 1) : "—"}</td></tr></table>
+          <p class="m-dim">En euros: lo que pusiste, al cambio de cada día; lo que vale, al de hoy. Valorado a ${esc(fecha(informe.datos_a))}. Juzga a partir de 12-24 meses.</p>
           ${mk.sinValorar.length ? `<div class="m-aviso">No tengo precio de ${esc(mk.sinValorar.join(", "))}: no cuentan en el valor y el marcador sale incompleto.</div>` : ""}
           ${mk.spyFueraDeRango ? `<div class="m-aviso">Alguna operación es anterior al histórico del S&amp;P 500 guardado (unos 3 años): se usó el primer precio disponible.</div>` : ""}`);
       }
@@ -921,7 +960,7 @@
     const ult = [...ops].sort((x, y) => y.fecha.localeCompare(x.fecha)).slice(0, 60);
     if (ops.length) {
       h += fila("car-ops", `Operaciones (${ops.length})`, "Todo lo apuntado, con la opción de borrar", `<ul class="m-ops">${ult.map((o) => `<li><span class="${o.tipo === "compra" ? "m-pos" : "m-neg"}">${o.tipo === "compra" ? "Compra" : "Venta"}</span>
-        <strong>${esc(o.ticker)}</strong> ${num(o.acciones, 4)} × ${num(o.precio)} $ · ${esc(fecha(o.fecha))}
+        <strong>${esc(o.ticker)}</strong> ${num(o.acciones, 4)} × ${num(o.precio)} $${o.fx > 0 ? ` ≈ ${eur(o.acciones * o.precio / o.fx)}` : ""} · ${esc(fecha(o.fecha))}
         <button class="m-link" data-accion="borrar" data-id="${esc(o.id)}">borrar</button></li>`).join("")}</ul>
         ${ops.length > ult.length ? `<p class="m-dim">Se ven las ${ult.length} últimas.</p>` : ""}`);
     }
@@ -956,6 +995,7 @@
         </div>
         <label>Sección (opcional)
           <select name="paq"><option value="">—</option>${[...ordenPaqs(), ...PAQS_RETIRADOS.filter((k) => p.paq === k && !ordenPaqs().includes(k))].map((k) => `<option value="${k}" ${p.paq === k ? "selected" : ""}>${esc(nombrePaq(k))}</option>`).join("")}</select></label>
+        <p class="m-dim">El precio, en dólares, como sale en Trading 212. Se pasa a euros al cambio de hoy${fxAhora() ? ` (${esc(fxTexto(fxAhora()))})` : ""}.</p>
         <div id="m-form-msg"></div>
         <button class="m-btn m-btn-ppal" type="submit">Guardar</button>
       </form>`;
@@ -1084,7 +1124,7 @@
     const r = M.normalizarOperacion({
       tipo: f.get("tipo"), ticker: f.get("ticker"), acciones: dec(f.get("acciones")),
       precio: dec(f.get("precio")), comision: dec(f.get("comision")), fecha: f.get("fecha"),
-      paq: f.get("paq"),
+      paq: f.get("paq"), fx: fxAhora(),
     });
     const msg = document.getElementById("m-form-msg");
     if (r.error) { msg.innerHTML = `<div class="m-aviso">${esc(r.error)}</div>`; return; }
