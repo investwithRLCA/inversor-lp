@@ -139,7 +139,7 @@ def aviso_lista(mes: str, prueba: bool = False, *, esperar=esperar_publicada, ma
                       "Si te llega este aviso, los avisos funcionan.", tags=["test_tube"])
     return mandar(f"Vigía · compra de {nombre_mes(mes)}",
                   f"Ya están el informe y la lista de la compra de {nombre_mes(mes)}. "
-                  "Abre Vigía → Este mes → «Comprar en Trading 212» → «Comprar ahora».",
+                  "Abre Vigía y pulsa «Comprar ahora».",
                   tags=["chart_with_upwards_trend"], prioridad=4, una_vez=True)
 
 

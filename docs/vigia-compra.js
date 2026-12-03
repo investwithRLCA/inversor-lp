@@ -1,6 +1,6 @@
 // Vigía · compra del mes en Trading 212 — script para la app Scriptable del iPhone.
 //
-// Cómo se instala: en Vigía → Este mes → «Comprar en Trading 212» → Preparar el iPhone → «Copiar el
+// Cómo se instala: en Vigía → Más → Preparar el iPhone → «Copiar el
 // script»; en Scriptable, «+», pega y llama al script exactamente «Vigia Compra». No lleva ninguna
 // clave: la pide la primera vez y la guarda en el llavero de este iPhone.
 //
@@ -438,8 +438,8 @@ async function comprar(manual) {
 async function comprarSinCandado(manual) {
   const conf = leerConfig();
   if (!conf) {
-    await avisarUnaVezAlDia("sinconfig", "Vigía: falta configurar", "Compra desde Vigía: Este mes → «Comprar en Trading 212» → «Comprar ahora».");
-    if (manual) await dialogo("Falta configurar", "Compra desde Vigía: Este mes → «Comprar en Trading 212» → «Comprar ahora».", ["OK"], false);
+    await avisarUnaVezAlDia("sinconfig", "Vigía: falta configurar", "Compra desde Vigía: Este mes → «Comprar ahora».");
+    if (manual) await dialogo("Falta configurar", "Compra desde Vigía: Este mes → «Comprar ahora».", ["OK"], false);
     return "sinconfig";
   }
   const ent = entornoDe(conf);
@@ -506,7 +506,7 @@ async function comprarSinCandado(manual) {
     return "prueba";
   }
   if ((Number(lista.script_minimo) || 1) > VERSION) {
-    await avisarUnaVezAlDia("version", "Vigía: actualiza el script", "Vigía → Este mes → «Comprar en Trading 212» → Preparar el iPhone → «Copiar el script» y pégalo en Scriptable sobre «Vigia Compra».");
+    await avisarUnaVezAlDia("version", "Vigía: actualiza el script", "Vigía → Más → Preparar el iPhone → «Copiar el script» y pégalo en Scriptable sobre «Vigia Compra».");
     if (manual) await dialogo("Actualiza el script", "Esta lista necesita un script más nuevo. Vigía → «Copiar el script» y pégalo en Scriptable sobre «Vigia Compra».", ["OK"], false);
     return "version";
   }
@@ -658,7 +658,7 @@ async function comprarSinCandado(manual) {
   if (manual) {
     if (ent === "live") Pasteboard.copy(PREFIJO_COMPRA + b64url(compra));
     await avisar(`Vigía: compra de ${nombreMes(mes)}`, cuerpo, URL_COPIAR);
-    const fin = ent === "live" ? "\n\nYa está copiada: vuelve a Vigía y pulsa «Pegar compra del iPhone» para apuntarla en tu cartera."
+    const fin = ent === "live" ? "\n\nYa está copiada (aún no guardada): vuelve a Vigía → Este mes y pulsa «Pegar compra del iPhone» para guardarla en tu cartera."
                                : "\n\n(Cuenta Practice: es una prueba, no hace falta apuntarla en Vigía.)";
     await dialogo(malas.length || dudosas.length ? "Compra enviada (con fallos)" : "Compra enviada ✓", cuerpo + fin, ["OK"], false);
     return "hecho";
@@ -819,7 +819,7 @@ async function copiarUltima() {
   const ult = hechas[hechas.length - 1];
   if (!ult) { await dialogo("Nada que copiar", "Todavía no hay ninguna compra con la cuenta real.", ["OK"], false); return "nada"; }
   Pasteboard.copy(PREFIJO_COMPRA + b64url(ult.compra));
-  await dialogo("Copiado ✓", `${ult.compra.compras.length} compras de ${nombreMes(ult.compra.mes)}. Abre Vigía → Este mes → «Pegar compra del iPhone».`, ["OK"], false);
+  await dialogo("Copiado ✓", `${ult.compra.compras.length} compras de ${nombreMes(ult.compra.mes)}. Vuelve a Vigía → Este mes y pulsa «Pegar compra del iPhone».`, ["OK"], false);
   return "copiada";
 }
 
@@ -831,7 +831,7 @@ async function simular(datos) {
     if (error) { await dialogo("No se puede simular", `Los datos de Vigía no son válidos (${error}).`, ["OK"], false); return "invalida"; }
     conf = { ...c, meses: {} };
   }
-  if (!conf) { await dialogo("Falta configurar", "Abre Vigía → Este mes → «Comprar en Trading 212» → «Probar sin comprar».", ["OK"], false); return "sinconfig"; }
+  if (!conf) { await dialogo("Falta configurar", "Abre Vigía → Este mes → «Cambiar cuenta o reparto» → «Probar sin comprar».", ["OK"], false); return "sinconfig"; }
   let lista;
   try { lista = await bajarLista(conf); } catch (e) { await dialogo("Sin lista", "No he podido descargar la lista de la compra.", ["OK"], false); return "sinlista"; }
   lista = await preciosAlComprar(lista);
@@ -907,7 +907,7 @@ async function comprarDesdeVigia(datos) {
 
 async function menu() {
   const opciones = ["Comprar ahora", "Simular (sin comprar)", "Copiar la última compra para Vigía", "Poner o cambiar la clave", "Ver estado", "Permitir otra compra este mes"];
-  const r = await dialogo(`Vigía · compra (v${VERSION})`, "Lo normal es comprar desde Vigía: Este mes → «Comprar en Trading 212» → «Comprar ahora».", opciones);
+  const r = await dialogo(`Vigía · compra (v${VERSION})`, "Lo normal es comprar desde Vigía: Este mes → «Comprar ahora».", opciones);
   if (r === 0) return comprar(true);
   if (r === 1) return simular();
   if (r === 2) return copiarUltima();

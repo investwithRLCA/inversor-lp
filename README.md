@@ -330,11 +330,20 @@ mes, su tarjeta en *Este mes* y en *Fichas* se rellena de verde (sube) o rojo (b
 «↑ Sube: de VIGILAR a COMPRA · fecha» durante 35 días. Necesita la migración `db/008_cambios_veredicto.sql`
 (añade a la vista el veredicto anterior y la fecha del cambio); sin ella todo funciona igual, sin colores.
 
+### La web (Vigía): cuatro pestañas
+
+Abajo, como en una app: **Este mes** (la compra del mes en tres pasos: lista publicada → «Comprar ahora» →
+«Pegar compra del iPhone», con el estado de cada uno), **Empresas** (las elegidas del mes por sección, cada una se
+abre para ver sus cifras; y «Todas las fichas» del bot con sus filtros), **Cartera** (valor, resultado, por sección,
+frente al S&P 500, lo que hay que revisar y, plegado, el resto) y **Más** (preparar el iPhone, cómo funciona la compra,
+seguimiento, autocorrección, reglas y ajustes). Lo detallado está siempre plegado. `#mes`, `#empresas`, `#fichas`,
+`#cartera` y `#mas` abren cada pestaña (`#mensual`, el del aviso del móvil, abre «Este mes»).
+
 ### Privacidad: tu cartera nunca sale de tu móvil
 
 Este repositorio es público, así que el informe, el Issue y los logs contienen **solo datos de
 empresas**. Tus compras, importes y posiciones se guardan únicamente en el `localStorage` de tu
-navegador (pestaña Este mes → «Registrar operación»), con botones de exportar/importar copia. Allí
+navegador (pestaña Cartera; «Copia de seguridad» para exportar/importar). Allí
 mismo se calculan, sin enviar nada: el reparto de tu importe, el estado de cada posición (tesis
 rota, peso, revisión a los 24 meses), el impuesto estimado de vender (FIFO, aproximado), el aviso de
 la regla de los 2 meses y el marcador frente al S&P 500.
@@ -375,8 +384,8 @@ el informe lo avisa y solo se quitan las de la lista a mano.
 
 ### Compra del mes en Trading 212 (botón en Vigía + iPhone)
 
-**Qué decides tú, en Vigía** («Este mes» → tarjeta «Comprar en Trading 212»): cuánto inviertes en esta compra,
-el reparto entre secciones (%) y la cuenta (real o Practice). Pulsas **«Comprar ahora»** y Vigía abre el script del
+**Qué decides tú, en Vigía** (pestaña «Este mes», paso 2): cuánto inviertes en esta compra y, en «Cambiar cuenta o
+reparto», el reparto entre secciones (%) y la cuenta (real o Practice). Pulsas **«Comprar ahora»** y Vigía abre el script del
 iPhone con eso y con lo que ya tienes en cartera (`scriptable:///run?scriptName=Vigia%20Compra&accion=compra&datos=…`).
 Todo eso vive solo en tu móvil: nunca pasa por GitHub ni por Supabase. La página no puede comprar sola: siempre
 confirmas en el iPhone. Con la cuenta real el botón solo se activa cuando ya está la lista de este mes.
@@ -419,8 +428,8 @@ tope por empresa contando lo que ya tienes; una sección en pausa no se invierte
 «Comprar», lanza una orden de compra a mercado por empresa. **Solo compra: nunca vende.** Gasta el 98 % (margen
 para subidas y la comisión de cambio), acciones con 3 decimales, nada por debajo de 1 €; si no hay precios de ese
 momento y la lista tiene más de 3 días, lo advierte. Al terminar enseña el resultado (y el motivo de Trading 212 si alguna orden falla) y deja la
-compra copiada: en Vigía, «Pegar compra del iPhone» la apunta en la cartera (sin duplicar; las de prueba no se
-apuntan). La clave de Trading 212 está en el llavero del iPhone: permiso «Orders: execute» y, recomendado, los de
+compra copiada: en Vigía, «Pegar compra del iPhone» (paso 3 de «Este mes», o en Cartera) la guarda en la cartera (sin
+duplicar; las de prueba no se apuntan; acepta el texto aunque llegue partido en líneas). La clave de Trading 212 está en el llavero del iPhone: permiso «Orders: execute» y, recomendado, los de
 solo lectura «Orders: read» e «History: orders». Con ellos, si Trading 212 no contesta a una orden (cobertura, móvil
 bloqueado), el iPhone la busca en las órdenes pendientes y en el historial —dos veces, con 10 s entre medias— y
 solo la vuelve a mandar si de verdad no está; si no se puede saber, te pregunta. Nunca la repite a ciegas. Se pide en dos

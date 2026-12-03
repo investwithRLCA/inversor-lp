@@ -21,7 +21,8 @@
   let almacenamientoOk = true;
   let abiertos = new Set();    // tarjetas desplegadas
   let prefill = null;
-  let aviso = "";
+  let aviso = "", avisoTipo = "info", avisoIr = "";   // mensaje arriba de la pantalla (hasta cerrarlo o cambiar de pestaña)
+  let vista = "mes";           // mes | empresas | cartera | mas  (las fichas del bot viven en #lista)
 
   const $m = document.getElementById("mensual");
 
@@ -32,7 +33,6 @@
   const pct = (n, d = 0) => (n == null || !isFinite(n)) ? "—" : num(n * 100, d) + " %";
   const signo = (n, d = 2) => (n == null || !isFinite(n)) ? "—" : (n > 0 ? "+" : "") + num(n, d);
   const fecha = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" }) : "—";
-  const redondeaAbajo = (n, d = 4) => Math.floor(n * 10 ** d + 1e-9) / 10 ** d;
 
   function leer(clave, defecto) {
     try { const t = localStorage.getItem(clave); return t ? JSON.parse(t) : defecto; }
@@ -75,6 +75,7 @@
     return { calc, val, valorPos };
   }
 
+  const NOMBRE_CORTO = { lynch_p: "Pequeñas", calidad_g: "Grandes", lynch_g: "Grandes (Lynch)", dividendos: "Dividendos" };
   const NOMBRE_PAQ = { corto: "1–3 años", medio: "3–5 años", largo: "5+ años", lynch_g: "Lynch grandes", lynch_p: "Pequeñas (Lynch)", calidad_g: "Grandes (calidad)", dividendos: "Dividendos" };
   // Paquetes ACTIVOS (los que se enseñan, se miden y se pueden elegir). Los retirados no superaron
   // la prueba histórica: solo se conservan sus nombres para las operaciones antiguas de la cartera.
@@ -135,8 +136,8 @@
   const cambioDe = (antes, ahora, fechaISO) => (window.VigiaCambio ? window.VigiaCambio.cambioVeredicto(antes, ahora, fechaISO) : null);
   const etiquetaCambio = (cv) => (window.VigiaCambio && cv ? window.VigiaCambio.etiquetaCambio(cv) : "");
 
-  function tarjetaCandidata(c, paquete, reparto, valorPos, totalTras, hayImporte) {
-    const comp = reparto.compras[c.ticker] || 0;
+  function tarjetaCandidata(c, paquete, planEur) {
+    const comp = (planEur || {})[c.ticker] || 0;
     const dosMeses = M.avisosDosMeses(c.ticker, ops, M.hoyISO());
     const ia = c.ia && !c.ia.error ? c.ia : null;
     const clave = `c:${paquete}:${c.ticker}`;
@@ -157,34 +158,27 @@
       : (c.descuento != null ? `${signo(-c.descuento * 100, 0)} % vs su mediana 5a` : "");
     const cv = cambioDe(c.v_ant, c.veredicto, c.v_cambio);
     return `<article class="m-cand ${abierta ? "abierta" : ""} ${cv ? "cambio-" + cv.tipo : ""}" data-t="${esc(c.ticker)}">
-      <div class="m-cab">
-        <div><div class="m-tk">${esc(c.ticker)} ${c.doble_descuento ? '<span title="Por debajo del precio de entrada de la tesis">⭐</span>' : ""}
+      <button class="m-cab m-cab-btn" data-accion="detalle" data-t="${esc(c.ticker)}" data-k="${esc(clave)}" aria-expanded="${abierta}">
+        <span><span class="m-tk">${esc(c.ticker)} ${c.doble_descuento ? '<span title="Por debajo del precio de entrada de la tesis">⭐</span>' : ""}
             ${esDiv ? chip(num(dv.rentab_div, 1) + " % dividendo", "m-bien")
-              : esLynch && !tieneTesis(c) ? `<span class="m-chip" title="Solo ha pasado el filtro Lynch (los números); aún sin análisis de IA">sin IA aún</span>` : pillNivel(c)}</div>
-            <div class="m-nombre">${esc(c.nombre)}${c.sector ? " · " + esc(c.sector) : ""}</div>${etiquetaCambio(cv)}</div>
-        <div class="m-precio num">${num(c.precio)}<small>${esCalidad && c.puntos != null ? "puntos " + num(c.puntos, 0) + " · " : ""}${esc(subPrecio)}</small></div>
-      </div>
-      <div class="m-compra">${hayImporte
-        ? (comp > 0
-          ? `Comprar <strong class="num">${usd(comp)}</strong> <span class="m-dim">≈ ${num(redondeaAbajo(comp / c.precio, 2), 2)} acc. · quedaría en el ${pct((((valorPos[c.ticker] || 0) + comp) / totalTras))} de tu cartera</span>`
-          : `<span class="m-dim">Ya pesa el tope en tu cartera: no añadas más.</span>`)
-        : `<span class="m-dim">Reparto orientativo: ${pct(c.peso)} del importe</span>`}</div>
-      ${esCalidad && c.clave ? `<div class="m-dim m-linea">${esc(lineaClave(c.clave))}</div>` : ""}
-      ${esLynch ? `<div class="m-dim m-linea">PER ${num(ly.per, 0)} · beneficio por acción ${signo(ly.crec, 0)} %/año${ly.div ? " · dividendo " + num(ly.div, 1) + " %" : ""}${ly.de != null ? " · deuda/patrimonio " + num(ly.de * 100, 0) + " %" : ""}${ly.caja != null && ly.caja > 0 ? " · caja neta " + num(ly.caja, 0) + " % de lo que vale" : ""}</div>` : ""}
-      ${esDiv ? `<div class="m-dim m-linea">Dividendo ${usd(dv.dps)} por acción al año · ${num(dv.anios_sin_recorte, 0)} años sin recorte${cagrDiv != null ? " · crece " + signo(cagrDiv, 1) + " %/año" : ""}${emp.payout != null ? " · reparte el " + num(emp.payout, 0) + " % de su " + (emp.financiera ? "beneficio/caja" : "caja libre") : ""}${emp.dilucion_5a != null ? " · acciones 5a " + signo(emp.dilucion_5a, 0) + " %" : ""}</div>` : ""}
-      <div class="m-chips">
-        ${esCalidad && c.calidad != null ? chip("calidad " + num(c.calidad, 0)) + chip("crecimiento " + num(c.crecimiento, 0)) + chip("precio " + num(c.valoracion, 0)) : ""}
-        ${esLynch ? chip(TIPO_LYNCH[ly.cat] || "—") + chip("PEG " + num(ly.peg_usado, 2), ly.peg_usado != null && ly.peg_usado <= 0.5 ? "m-bien" : "") : ""}
-        ${esDiv && r5 ? chip(nr5 + ": precio " + signo(r5.precio, 1) + " + dividendo " + signo(r5.div, 1) + " = " + signo(r5.total, 1) + " %/año") : ""}
-        ${ia ? chip("IA: " + ia.tipo + " (" + ia.confianza + ")", ia.tipo === "estructural" ? "m-mal" : ia.tipo === "temporal" ? "m-bien" : "") : ""}
-        ${avisos.length ? chip("⚠ " + avisos.length + " aviso(s)", "m-warn") : ""}
-      </div>
-      <div class="m-acciones">
-        <button class="m-btn" data-accion="detalle" data-t="${esc(c.ticker)}" data-k="${esc(clave)}">${abierta ? "Ocultar detalle" : "Ver detalle"}</button>
-        <button class="m-btn m-btn-ppal" data-accion="registrar" data-t="${esc(c.ticker)}" data-p="${c.precio}" data-paq="${esc(paquete)}" data-a="${comp > 0 ? redondeaAbajo(comp / c.precio, 2) : ""}">Registrar compra</button>
-      </div>
+              : esLynch && !tieneTesis(c) ? `<span class="m-chip" title="Solo ha pasado el filtro Lynch (los números); aún sin análisis de IA">sin IA aún</span>` : pillNivel(c)}
+            ${avisos.length ? chip(avisos.length + (avisos.length === 1 ? " aviso" : " avisos"), "m-warn") : ""}</span>
+          <span class="m-nombre">${esc(c.nombre)}${c.sector ? " · " + esc(c.sector) : ""}</span>${etiquetaCambio(cv)}</span>
+        <span class="m-precio num">${num(c.precio)} $${comp > 0 ? `<small>Con tu importe: ${eur(comp)}</small>` : ""}</span>
+      </button>
       <div class="m-detalle">
-        ${esCalidad && (c.razones || []).length ? `<p><strong>Por qué está en este paquete:</strong></p><ul>${c.razones.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+        ${esCalidad && c.clave ? `<p>${esc(lineaClave(c.clave))}</p>` : ""}
+        ${esLynch ? `<p>PER ${num(ly.per, 0)}, beneficio por acción ${signo(ly.crec, 0)} %/año${ly.div ? ", dividendo " + num(ly.div, 1) + " %" : ""}${ly.de != null ? ", deuda/patrimonio " + num(ly.de * 100, 0) + " %" : ""}${ly.caja != null && ly.caja > 0 ? ", caja neta " + num(ly.caja, 0) + " % de lo que vale" : ""}.</p>` : ""}
+        ${esDiv ? `<p>Dividendo ${usd(dv.dps)} por acción al año, ${num(dv.anios_sin_recorte, 0)} años sin recorte${cagrDiv != null ? ", crece " + signo(cagrDiv, 1) + " %/año" : ""}${emp.payout != null ? ", reparte el " + num(emp.payout, 0) + " % de su " + (emp.financiera ? "beneficio/caja" : "caja libre") : ""}${emp.dilucion_5a != null ? ", acciones en 5 años " + signo(emp.dilucion_5a, 0) + " %" : ""}.</p>` : ""}
+        <div class="m-chips">
+          ${esCalidad && c.puntos != null ? chip("puntos " + num(c.puntos, 0)) : ""}
+          ${subPrecio ? chip(subPrecio) : ""}
+          ${esCalidad && c.calidad != null ? chip("calidad " + num(c.calidad, 0)) + chip("crecimiento " + num(c.crecimiento, 0)) + chip("precio " + num(c.valoracion, 0)) : ""}
+          ${esLynch ? chip(TIPO_LYNCH[ly.cat] || "—") + chip("PEG " + num(ly.peg_usado, 2), ly.peg_usado != null && ly.peg_usado <= 0.5 ? "m-bien" : "") : ""}
+          ${esDiv && r5 ? chip(nr5 + ": precio " + signo(r5.precio, 1) + " + dividendo " + signo(r5.div, 1) + " = " + signo(r5.total, 1) + " %/año") : ""}
+          ${ia ? chip("IA: " + ia.tipo + " (" + ia.confianza + ")", ia.tipo === "estructural" ? "m-mal" : ia.tipo === "temporal" ? "m-bien" : "") : ""}
+        </div>
+        ${esCalidad && (c.razones || []).length ? `<p><strong>Por qué está en esta sección:</strong></p><ul>${c.razones.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
         ${!esCalidad ? (ia ? `<p><strong>Por qué ha caído (IA):</strong> ${esc(ia.causa)}</p>
                 ${ia.riesgo_clave ? `<p><strong>Riesgo clave:</strong> ${esc(ia.riesgo_clave)}</p>` : ""}
                 ${ia.que_vigilar ? `<p><strong>Qué vigilar:</strong> ${esc(ia.que_vigilar)}</p>` : ""}`
@@ -195,7 +189,7 @@
           ? `<p><strong>Tesis:</strong> nota ${c.nota ?? "—"}/10 · rango de valor ${c.valor_min ?? "—"}–${c.valor_max ?? "—"} · precio de entrada ${c.precio_entrada ?? "—"}${c.tesis_dias != null ? ` · analizada hace ${c.tesis_dias} días` : ""}</p>`
           : esLynch ? `<p class="m-dim">Sin tesis de IA todavía: el bot la analizará en los próximos días.</p>`
           : `<p class="m-dim">Sin tesis de IA todavía: nota de cribado cuantitativo ${c.quant ?? "—"}/100.</p>`}
-        ${avisos.map((a) => `<p class="m-aviso">⚠️ ${esc(a)}</p>`).join("")}
+        ${avisos.map((a) => `<p class="m-aviso">${esc(a)}</p>`).join("")}
         ${(c.titulares || []).length ? `<p><strong>Titulares recientes</strong></p><ul>${c.titulares.map((t) => `<li>${esc(t.fecha)} · ${esc(t.titular)}</li>`).join("")}</ul>` : ""}
       </div>
     </article>`;
@@ -217,81 +211,13 @@
         <td class="num">${r ? signo(r.precio, 1) : "—"}</td><td class="num">${r ? signo(r.div, 1) : "—"}</td>
         <td class="num"><strong class="${bate == null ? "" : bate ? "m-pos" : "m-neg"}">${r ? signo(r.total, 1) + " %" : "—"}</strong></td></tr>`;
     };
-    return `<details class="m-det" open><summary>Comparar las ${cs.length} elegidas</summary>
+    return `<details class="m-det"><summary>Comparar las ${cs.length} elegidas</summary>
       <p class="m-dim">Rentabilidad anual media de los últimos 5 años = lo que ha subido el precio + lo que ha dado de dividendo. Verde = mejor que el Russell 2000. Son empresas que hoy siguen cotizando (supervivientes): dice lo que pasó, no lo que pasará.</p>
       <div class="m-scroll"><table class="m-tabla m-comp"><tr><th>Empresa</th><th>Dividendo</th><th>Crece/año</th><th>Años sin recorte</th><th>Reparte</th><th>Acciones 5a</th><th>Precio 5a</th><th>+ Dividendo</th><th>= Total/año</th></tr>
       ${cs.map(fila).join("")}
       ${ref ? `<tr class="m-ref"><td>Russell 2000 (IWM)</td><td></td><td></td><td></td><td></td><td></td><td class="num">${signo(ref.precio, 1)}</td><td class="num">${signo(ref.div, 1)}</td><td class="num"><strong>${signo(ref.total, 1)} %</strong></td></tr>` : ""}
       ${gr.total != null ? `<tr class="m-ref"><td>Mediana de las elegibles${gr.n ? " (" + gr.n + ")" : ""}</td><td></td><td></td><td></td><td></td><td></td><td class="num">${signo(gr.precio, 1)}</td><td class="num">${gr.precio != null ? signo(gr.total - gr.precio, 1) : "—"}</td><td class="num"><strong>${signo(gr.total, 1)} %</strong></td></tr>` : ""}
       </table></div></details>`;
-  }
-
-  // ───────────── tarta de Trading 212 (vía la app Atajos del iPhone) ─────────────
-  const URL_T212 = "https://live.trading212.com/api/v0/equity/pies";
-  const mesCorto = (mes) => /^\d{4}-\d{2}$/.test(mes || "")
-    ? new Date(mes + "-01T00:00:00").toLocaleDateString("es-ES", { month: "short", year: "numeric" }).replace(".", "") : (mes || "");
-
-  /** Lo que lleva la tarta de esta sección: {pesos, cuerpo, enlace, total}. Sin importe, el reparto orientativo. */
-  function tartaDe(sel, P, cands, reparto, hayImporte) {
-    const base = {};
-    // sin importe: el reparto orientativo del informe (a partes iguales si no lo trae, como en Dividendos)
-    cands.forEach((c) => (base[c.ticker] = hayImporte ? (reparto.compras[c.ticker] || 0) : (c.peso > 0 ? c.peso : 1)));
-    const fuera = (cfg.t212Fuera || []).filter((t) => t in base);
-    const pesos = M.pesosTarta(base, fuera);
-    const nombre = `Vigía ${P.etiqueta || NOMBRE_PAQ[sel] || sel} ${mesCorto(informe.mes)}`;
-    const exactos = {};
-    cands.forEach((c) => { if (c.t212) exactos[c.ticker] = c.t212; });
-    const cuerpo = M.cuerpoTarta(nombre, pesos, cfg.t212Div, exactos);
-    const total = Object.entries(base).filter(([t]) => pesos[t]).reduce((s, [, v]) => s + v, 0);
-    return { pesos, cuerpo, nombre, enlace: M.enlaceAtajoT212(cuerpo), total, fuera: new Set(fuera) };
-  }
-
-  function bloqueT212(sel, P, cands, reparto, hayImporte) {
-    const T = tartaDe(sel, P, cands, reparto, hayImporte);
-    const n = Object.keys(T.pesos).length;
-    const filas = cands.map((c) => {
-      const w = T.pesos[c.ticker], quitada = T.fuera.has(c.ticker);
-      const tope = hayImporte && !(reparto.compras[c.ticker] > 0);
-      const casilla = tope ? "" : `<input type="checkbox" data-accion="t212fuera" data-t="${esc(c.ticker)}" ${quitada ? "" : "checked"} aria-label="Incluir ${esc(c.ticker)}">`;
-      return `<tr><td><label class="m-check">${casilla}<strong>${esc(c.ticker)}</strong></label></td>
-        <td class="num">${w ? pct(w, 1) : "—"}</td>
-        <td class="m-dim">${quitada ? "quitada" : tope ? "ya pesa el tope en tu cartera" : esc(c.t212 || M.tickerT212(c.ticker))}</td></tr>`;
-    }).join("");
-    const pasos = `<p class="m-dim">Nombres de las acciones en inglés (como salen en un iPhone en inglés); en español, entre paréntesis.</p>
-      <ol class="m-pasos">
-        <li><strong>Clave de Trading 212.</strong> En Trading 212: Settings (Ajustes) → <em>API (Beta)</em> → generar una clave nueva. En los permisos marca <strong>solo los de «Pies»</strong> (así la clave solo puede crear tartas: no puede comprar, vender ni sacar dinero). Te da una <em>clave</em> y un <em>secreto</em>: cópialos (el secreto solo se ve una vez).</li>
-        <li><strong>Atajo nuevo.</strong> App <em>Shortcuts</em> (Atajos) → «+» → nombre exactamente <code>${esc(M.NOMBRE_ATAJO_T212)}</code>. Las acciones se añaden con <em>Search Actions</em> y se van poniendo una debajo de otra.</li>
-        <li><strong>Text</strong> (Texto): pega tu clave, dos puntos y tu secreto, todo junto y sin espacios: <code>CLAVE:SECRETO</code>.</li>
-        <li><strong>Base64 Encode</strong> (Codificar en Base64): toca la flechita de la acción → <em>Line Breaks</em> (Saltos de línea): <strong>None</strong> (Ninguno). Importante.</li>
-        <li><strong>Get Contents of URL</strong> (Obtener contenido de URL). En URL pega <code>${esc(URL_T212)}</code> y toca la flechita:
-          <ul><li><em>Method</em>: <strong>POST</strong>.</li>
-              <li><em>Headers</em> → <em>Add new header</em> dos veces. Primera: clave <code>Authorization</code>; en el valor escribe <code>Basic</code> y un espacio, y luego toca la burbuja <em>Base64 Encoded</em> que sale encima del teclado. Segunda: clave <code>Content-Type</code>, valor <code>application/json</code>.</li>
-              <li><em>Request Body</em>: cámbialo de JSON a <strong>File</strong>; en el campo <em>File</em> elige la variable <strong>Shortcut Input</strong> (Entrada del atajo).</li></ul></li>
-        <li><strong>Show Result</strong> (Mostrar resultado): debe quedar <em>Show Contents of URL</em>. Así ves lo que contesta Trading 212.</li>
-        <li>Opcional, al final de todo: <strong>Open App</strong> → Trading 212, para ir a ver la tarta.</li>
-        <li><em>Done</em>. La primera vez, al usarlo, iPhone pregunta si el atajo puede conectarse a trading212.com: <em>Allow</em>.</li>
-      </ol>
-      <p class="m-dim">Tu clave queda solo dentro de ese atajo, en tu iPhone: Vigía no la ve ni la guarda, y no pasa por GitHub ni por Supabase. Si algún día quieres cortar el acceso, borra la clave en Trading 212.</p>`;
-    const totalTxt = hayImporte && T.total > 0 ? `<p class="m-dim">Con tu importe: ${usd(T.total)} repartidos así. En Trading 212 metes el dinero en la tarta (en euros si tu cuenta es en euros) y ella lo reparte con estos porcentajes.</p>` : "";
-    return `<details class="m-t212" data-k="t212" ${abiertos.has("t212") ? "open" : ""}>
-      <summary><strong>Crear esta tarta en Trading 212</strong> <span class="m-dim">(${n} empresa${n === 1 ? "" : "s"})</span></summary>
-      <p class="m-dim">Crea en tu Trading 212 una tarta (pie) con las empresas de esta sección y estos porcentajes${hayImporte ? "" : " (los orientativos; si escribes arriba cuánto vas a invertir, tienen en cuenta lo que ya tienes)"}. <strong>No compra nada:</strong> la creas, la revisas en Trading 212 y, cuando quieras, metes el dinero y ella lo reparte. Quita (desmarca) las que Trading 212 no tenga: se recordará.</p>
-      ${totalTxt}
-      <table class="m-tabla"><tr><th>Empresa</th><th>En la tarta</th><th>Ticker en Trading 212</th></tr>${filas}</table>
-      <p class="m-dim">Nombre de la tarta: <strong>${esc(T.cuerpo.name)}</strong></p>
-      <div>
-        <label class="m-campo">Dividendos<select id="m-t212-div">
-          <option value="REINVEST" ${T.cuerpo.dividendCashAction === "REINVEST" ? "selected" : ""}>Reinvertir en la tarta</option>
-          <option value="TO_ACCOUNT_CASH" ${T.cuerpo.dividendCashAction === "TO_ACCOUNT_CASH" ? "selected" : ""}>Al efectivo de la cuenta</option></select></label>
-      </div>
-      <div class="m-acciones">
-        ${n ? `<a class="m-btn m-btn-ppal" href="${esc(T.enlace)}">Crear la tarta en Trading 212</a>` : `<span class="m-dim">No queda ninguna empresa en la tarta.</span>`}
-        ${n && hayImporte ? `<button class="m-btn" data-accion="t212apuntar">Apuntar estas ${n} compras en mi cartera</button>` : ""}
-      </div>
-      <p class="m-nota">Funciona en iPhone o iPad con la app Atajos (abajo, cómo prepararlo una vez). Al pulsar, se abre el atajo, envía la tarta y te enseña la respuesta de Trading 212. Si le das dos veces, se crean dos tartas: borra la que sobre. Si Trading 212 contesta con un error, haz una captura y pásamela.</p>
-      <details class="m-det" data-k="t212-config" ${abiertos.has("t212-config") ? "open" : ""}><summary>Preparar el atajo del iPhone (solo la primera vez)</summary>${pasos}</details>
-      <details class="m-det" data-k="t212-json" ${abiertos.has("t212-json") ? "open" : ""}><summary>Ver lo que se envía</summary><pre class="m-pre">${esc(JSON.stringify(T.cuerpo, null, 1))}</pre></details>
-    </details>`;
   }
 
   // ───────────── comprar en Trading 212 (botón «Comprar ahora» → script «Vigia Compra» de Scriptable) ─────────────
@@ -355,12 +281,14 @@
     return /^-?(\d+\.?\d*|\.\d+)$/.test(t) ? parseFloat(t) : NaN;
   };
   let listaPublica = null, listaEstado = "idle", listaFallo = false, pegarManual = false;
-  let esperandoCompra = 0, vigilaVuelta = false;
+  let vigilaVuelta = false;
 
   function autoCfg() {
     const a = cfg.auto && typeof cfg.auto === "object" ? cfg.auto : {};
     return { total: a.total ?? "", reparto: a.reparto || {}, meses: a.meses || {}, entorno: a.entorno === "demo" ? "demo" : "live",
-             guardado: a.guardado || null, apuntadas: Array.isArray(a.apuntadas) ? a.apuntadas : [] };
+             guardado: a.guardado || null, apuntadas: Array.isArray(a.apuntadas) ? a.apuntadas : [],
+             pulsado: a.pulsado && typeof a.pulsado === "object" ? a.pulsado : null,
+             ultima: a.ultima && typeof a.ultima === "object" ? a.ultima : null };
   }
   function guardarAuto(a) { cfg.auto = a; guardar(CLAVE_CFG, cfg); }
 
@@ -421,14 +349,10 @@
     pintar();
   }
   /** Al volver a Vigía (desde Scriptable o desde el aviso del móvil): recarga la lista si aún no era la de este
-   *  mes y, si venías de «Comprar ahora», recuerda apuntar la compra. */
+   *  mes. Si venías de «Comprar ahora», el paso 3 («Pegar compra del iPhone») ya sale destacado. */
   function alVolverAVigia() {
     if (document.visibilityState !== "visible") return;
     if (!(listaPublica && listaPublica.mes === mesActual() && !listaPublica.prueba)) { listaEstado = "idle"; listaFallo = false; }
-    if (esperandoCompra && Date.now() - esperandoCompra < 30 * 60 * 1000) {
-      esperandoCompra = 0;
-      if (autoCfg().entorno === "live") aviso = "¿Ya has comprado? El iPhone ha dejado la compra copiada: pulsa «Pegar compra del iPhone» (abajo, en «Comprar en Trading 212») para apuntarla en tu cartera.";
-    }
     pintar();
   }
 
@@ -444,101 +368,195 @@
                       tope_posicion: informe.parametros ? informe.parametros.tope_posicion : 0.25, secciones }, orientativa: true };
   }
 
-  /** « · precios del 2026-12-03 17:07 UTC» o « · precios del cierre del 2026-11-30» (lista recién salida del informe). */
-  function cuandoPrecios(pd) {
+  // ───────────── «Este mes»: la compra del mes en tres pasos ─────────────
+  const apuntadaDe = (a, mes) => a.apuntadas.some((x) => x === "live:" + mes || x.startsWith("live:" + mes + "#"));
+  const diaCorto = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || "") ? new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" }).replace(".", "") : "");
+  const horaCorta = (ms) => new Date(ms).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const mayus = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
+
+  /** «Precios de hoy a las 16:07» o «Precios del cierre del 1 dic». */
+  function textoPrecios(pd) {
     const t = String(pd || "");
-    let m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC/.exec(t);
-    if (m) return ` · precios del ${m[1]} UTC`;
+    let m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/.exec(t);
+    if (m) {
+      const f = new Date(`${m[1]}T${m[2]}:00Z`);
+      const hoy = M.hoyISO() === `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
+      return `Precios ${hoy ? "de hoy" : "del " + diaCorto(m[1])} a las ${horaCorta(f)}`;
+    }
     m = /^(\d{4}-\d{2}-\d{2})/.exec(t);
-    return m ? ` · precios del cierre del ${m[1]}` : "";
+    return m ? `Precios del cierre del ${diaCorto(m[1])}` : "";
   }
-  function seccionAuto() {
-    if (!informe) return "";
-    cargarListaPublica();
-    const a = autoCfg(), secs = seccionesAuto(), pct = repartoPct(a, secs);
+
+  /** Un paso de la compra del mes. estado: hecho | activo | espera. */
+  function paso(n, estado, titulo, etiqueta, cuerpo) {
+    return `<li class="m-paso m-paso-${estado}"><span class="m-paso-n" aria-hidden="true">${estado === "hecho" ? "✓" : n}</span>
+      <div class="m-paso-c"><div class="m-paso-t"><strong>${titulo}</strong>${etiqueta ? `<span class="m-paso-e">${etiqueta}</span>` : ""}</div>${cuerpo || ""}</div></li>`;
+  }
+
+  /** Lo que se compraría ahora, empresa a empresa (en €), con la misma regla que el iPhone. */
+  function planDelMes() {
+    if (!informe) return null;
+    const a = autoCfg(), secs = seccionesAuto();
+    if (erroresAuto(a, secs).length) return null;
+    const mes = mesActual();
+    const { lista, orientativa } = listaParaVista(mes);
+    const plan = M.planCompra(lista, configIphone(), mes);
+    const porEmpresa = {};
+    Object.values(plan.secciones).forEach((s) => s.ordenes.forEach((o) => (porEmpresa[o.empresa] = (porEmpresa[o.empresa] || 0) + o.eur)));
+    return { plan, orientativa, porEmpresa, n: Object.keys(porEmpresa).length };
+  }
+
+  function formularioCompra(a, secs, pctR, mes, listaMes) {
     const errores = erroresAuto(a, secs);
     const conf = errores.length ? null : configIphone();
-    const mes = mesActual();
-    const listaMes = !!(listaPublica && listaPublica.mes === mes && !listaPublica.prueba);
-    const apuntada = a.apuntadas.some((x) => x === "live:" + mes || x.startsWith("live:" + mes + "#"));
-    const deCuando = listaMes ? cuandoPrecios(listaPublica.precios_de) : "";
-    const chipLista = listaEstado !== "ok" ? `<span class="m-chip">Comprobando la lista del mes…</span>`
-      : listaMes ? `<span class="m-chip m-bien">Lista de ${esc(nombreMes(mes))} publicada${esc(deCuando)}</span>`
-      : listaFallo ? `<span class="m-chip m-warn">No he podido comprobar la lista del mes (¿sin conexión?)</span>`
-      : `<span class="m-chip m-warn">La lista de ${esc(nombreMes(mes))} aún no está: sale el día 1, en cuanto termina el informe del mes (te llega un aviso)</span>`;
-    const chipHecha = apuntada ? ` <span class="m-chip m-bien">Compra de ${esc(nombreMes(mes))} apuntada ✓</span>` : "";
-    const suma = secs.reduce((s, k) => s + (pct[k] || 0), 0);
-    const filasRep = secs.map((k) => `<label class="m-auto-rep"><span>${esc(nombrePaq(k))}</span>
-        <input type="text" inputmode="decimal" data-auto-rep="${esc(k)}" value="${esc(num(pct[k], pct[k] % 1 ? 1 : 0))}" aria-label="% para ${esc(nombrePaq(k))}"><span>%</span></label>`).join("");
-
-    // vista previa con la misma regla que el iPhone
-    let vista = "";
-    if (!errores.length) {
-      const { lista, orientativa } = listaParaVista(mes);
-      const plan = M.planCompra(lista, conf, mes);
-      const filas = Object.entries(plan.secciones).map(([k, sct]) => {
-        const emp = sct.ordenes.map((o) => `${esc(o.empresa)} ${esc(eur(o.eur))}`).join(" · ");
-        return `<li><strong>${esc(nombrePaq(k))}</strong>: ${esc(eur(sct.eur))}${sct.ordenes.length ? ` → ${emp}` : ` <span class="m-dim">(${sct.pausada ? "en pausa" : "sin empresas"}: se queda en la cuenta)</span>`}</li>`;
-      }).join("");
-      vista = `<div class="m-auto-vista"><p><strong>Esta compra: ${esc(nombreMes(mes))} · ${esc(eur(plan.importe))}</strong></p>
-        <ul class="m-ac-lista">${filas}</ul>
-        <p class="m-dim">${orientativa ? "Orientativo, con las empresas de este informe: la lista real se publica en cuanto sale el informe del mes, y sus precios se ponen al día cada hora con la bolsa abierta." : `Con la lista publicada${esc(cuandoPrecios(listaPublica.precios_de))}.`}
-        Se gasta ≈ ${esc(eur(plan.gastoEur))}; se quedan ≈ ${esc(eur(plan.importe - plan.gastoEur))} en la cuenta (margen del 2 %, topes y redondeo).</p></div>`;
-    }
-
-    // «Comprar ahora»: con la cuenta real, solo con la lista de este mes publicada
+    const demo = a.entorno === "demo";
     let motivoNo = null;
-    if (errores.length) motivoNo = "";
-    else if (a.entorno === "live" && listaEstado !== "ok") motivoNo = "Comprobando la lista del mes…";
-    else if (a.entorno === "live" && !listaMes && !listaFallo) motivoNo = `Se podrá comprar cuando salga la lista de ${nombreMes(mes)} (el día 1, al terminar el informe; te llega un aviso).`;
+    if (errores.length) motivoNo = errores.join(" ");
+    else if (!demo && listaEstado !== "ok") motivoNo = "Comprobando la lista del mes…";
+    else if (!demo && !listaMes && !listaFallo) motivoNo = `Podrás comprar cuando salga la lista de ${nombreMes(mes)}.`;
     const urlComprar = conf && motivoNo === null ? urlScriptable("accion=compra&datos=" + M.aB64url(conf)) : "";
     const urlSimular = conf ? urlScriptable("accion=simular&datos=" + M.aB64url(conf)) : "";
-    const pasos = `<ol class="m-pasos">
-        <li><strong>Instala Scriptable</strong> (gratis, App Store).</li>
-        <li>Pulsa <strong>«Copiar el script»</strong> (abajo). En Scriptable: «+» arriba a la derecha, pega, toca el título y llámalo exactamente <code>${esc(NOMBRE_SCRIPT)}</code> → <em>Done</em>. <span class="m-dim">Para actualizarlo: en Scriptable, los tres puntos (…) de «${esc(NOMBRE_SCRIPT)}» → mantén pulsado el texto → <em>Select All</em> → <em>Paste</em> → <em>Done</em>.</span></li>
-        <li><strong>Clave:</strong> en Trading 212 → Settings → API (Beta) → crea una clave con el permiso <strong>«Orders: execute»</strong> y, recomendado, los de solo lectura <strong>«Orders: read»</strong> y <strong>«History: orders»</strong> (así, si Trading 212 no contesta a una orden, el iPhone comprueba solo si entró en vez de preguntarte). Ninguno puede vender ni sacar dinero. Una clave en Practice para probar y otra en tu cuenta real. Scriptable te la pide la primera vez que compras: copia la <em>API key</em> → <em>Pegar</em>; luego el <em>API secret</em> → <em>Pegar</em>. La comprueba sin comprar nada y la guarda solo en el llavero del iPhone.</li>
-        <li><strong>Avisos:</strong> instala la app <strong>ntfy</strong> (gratis, sin cuenta) y suscríbete a tu tema privado (el nombre no está aquí porque esta página es pública). Te avisa cuando sale la lista del mes.</li>
-        <li>¿Tenías el atajo «Compra Vigia» y sus automatizaciones? <strong>Bórralos</strong>: ya no hacen falta (y aunque se queden, ya no compran).</li>
-        <li><strong>Banco:</strong> ten el dinero en Trading 212 antes de pulsar «Comprar ahora».</li>
-      </ol>`;
-    const pegar = pegarManual ? `<div class="m-auto-pegar"><label class="m-campo">Pega aquí lo que copió el iPhone<textarea id="m-auto-pegado" rows="3" placeholder="VIGIA-COMPRA1:…"></textarea></label>
-        <button class="m-btn m-btn-ppal" data-accion="autopegartexto">Apuntar</button></div>` : "";
-    return `<section class="m-card m-auto" id="m-auto">
-      <h2>Comprar en Trading 212</h2>
-      <p class="m-dim">Escribe cuánto vas a invertir y pulsa «Comprar ahora». Vigía lo reparte entre secciones y empresas (igual que en «Este mes», sin pasar del tope por empresa) y tu iPhone manda las órdenes a Trading 212 en ese momento. <strong>Solo compra: nunca vende.</strong></p>
-      <p>${chipLista}${chipHecha}</p>
-      <label class="m-campo">Importe de esta compra (€)<input id="m-auto-total" type="text" inputmode="decimal" value="${esc(a.total === "" ? "" : num(Number(a.total), Number(a.total) % 1 ? 2 : 0))}" placeholder="500"></label>
-      <div class="m-campo">Reparto entre secciones${secs.length > 1 ? ` <button class="m-btn m-btn-mini" data-accion="autoiguales">A partes iguales</button>` : ""}
-        <div class="m-auto-reps">${filasRep}</div>
-        <span class="${Math.abs(suma - 100) > 0.5 ? "m-auto-mal" : "m-dim"}">Suma: ${esc(num(suma, suma % 1 ? 1 : 0))} %</span></div>
-      <label class="m-campo">Cuenta de Trading 212<select id="m-auto-entorno">
-        <option value="live" ${a.entorno === "live" ? "selected" : ""}>Cuenta real</option>
-        <option value="demo" ${a.entorno === "demo" ? "selected" : ""}>Practice (prueba, dinero ficticio)</option></select></label>
-      ${errores.length ? `<div class="m-aviso">${errores.map(esc).join("<br>")}</div>` : vista}
-      <div class="m-acciones">
-        ${urlComprar ? `<a class="m-btn m-btn-ppal" id="m-auto-comprar" href="${esc(urlComprar)}">Comprar ahora</a>` : `<span class="m-btn m-btn-off">Comprar ahora</span>`}
-        ${urlSimular ? `<a class="m-btn" href="${esc(urlSimular)}">Probar sin comprar</a>` : `<span class="m-btn m-btn-off">Probar sin comprar</span>`}
-        <button class="m-btn" data-accion="autopegar">Pegar compra del iPhone</button>
-      </div>
-      ${motivoNo ? `<p class="m-dim">${esc(motivoNo)}</p>` : ""}
-      ${urlComprar ? `<p class="m-dim">Se abre Scriptable con el resumen${a.entorno === "live" ? " (<strong>cuenta real</strong>)" : " (cuenta Practice, dinero ficticio)"}: no se compra nada hasta que pulses «Comprar» allí.</p>` : ""}
-      ${pegar}
-      <p class="m-nota">Tras comprar, el iPhone deja la compra copiada: vuelve aquí y pulsa «Pegar compra del iPhone» para apuntarla en tu cartera.</p>
-      <details class="m-det" data-k="auto-config" ${abiertos.has("auto-config") ? "open" : ""}><summary>Preparar el iPhone (una vez)</summary>${pasos}
-        <div class="m-acciones"><button class="m-btn" data-accion="autocopiarscript">Copiar el script</button></div>
-        ${scriptAMano && scriptTxt ? `<div class="m-auto-pegar"><p class="m-dim">Este navegador no me deja copiarlo solo. Toca «Seleccionar todo» y luego <em>Copy</em> (o mantén pulsado dentro → <em>Select All</em> → <em>Copy</em>).</p>
-          <textarea id="m-auto-script" rows="6" readonly>${esc(scriptTxt)}</textarea>
-          <button class="m-btn" data-accion="autoseleccionarscript">Seleccionar todo</button></div>` : ""}</details>
-      <details class="m-det" data-k="auto-info" ${abiertos.has("auto-info") ? "open" : ""}><summary>Cómo funciona</summary>
-        <ul class="m-ac-lista">
-          <li><strong>Cuándo:</strong> el día 1 de cada mes, en cuanto termina el informe, Vigía publica la lista del mes y te avisa en el móvil. Luego, cada hora con la bolsa de EE. UU. abierta, le pone los precios al día (mismas empresas). Tú compras cuando quieras ese mes con «Comprar ahora». Si la bolsa está cerrada, Trading 212 deja la orden pendiente hasta que abre y reserva un poco más (≈5 %) hasta entonces: deja algo de margen en la cuenta.</li>
-          <li><strong>Euros y dólares:</strong> tú pagas en euros y Trading 212 convierte solo (0,15 %). Su API solo acepta órdenes en número de acciones, así que el iPhone calcula cuántas son con el precio en dólares y el cambio <strong>de ese momento</strong> (los pide al pulsar «Comprar»; si no contestan, usa los de la lista). Se gasta el 98 % para que una subida o la comisión no dejen la última orden sin saldo.</li>
-          <li><strong>Reparto:</strong> tu importe se divide entre secciones con tus porcentajes y, dentro de cada una, a partes iguales entre sus empresas sin pasar del tope del ${esc(pct2(informe))} por empresa, contando lo que ya tienes. Una sección en pausa no se invierte: ese dinero se queda en la cuenta.</li>
-          <li><strong>Seguridad:</strong> esta página no puede comprar sola: siempre confirmas en el iPhone. Una compra por mes y cuenta (si pulsas otra vez, te pregunta); si algo se corta a mitad, no repite; las listas de prueba nunca se compran con dinero real; tu importe, tu reparto, tu cartera y tu clave se quedan en tu iPhone.</li>
-        </ul></details>
-    </section>`;
+    const pd = planDelMes();
+    const suma = secs.reduce((s, k) => s + (pctR[k] || 0), 0);
+    const repTxt = secs.filter((k) => pctR[k] > 0).map((k) => `${NOMBRE_CORTO[k] || nombrePaq(k)} ${num(pctR[k], pctR[k] % 1 ? 1 : 0)} %`);
+    const fuera = (cfg.t212Fuera || []).filter(Boolean);
+    const filasRep = secs.map((k) => `<label class="m-auto-rep"><span>${esc(nombrePaq(k))}</span>
+        <input type="text" inputmode="decimal" data-auto-rep="${esc(k)}" value="${esc(num(pctR[k], pctR[k] % 1 ? 1 : 0))}" aria-label="% para ${esc(nombrePaq(k))}"><span>%</span></label>`).join("");
+    let vista = "";
+    if (pd) {
+      const filas = Object.entries(pd.plan.secciones).map(([k, s]) => `<li><strong>${esc(nombrePaq(k))}: ${esc(eur(s.eur))}</strong>${s.ordenes.length
+        ? `<br><span class="m-dim">${s.ordenes.map((o) => `${esc(o.empresa)} ${esc(eur(o.eur))}`).join(", ")}</span>`
+        : ` <span class="m-dim">(${s.pausada ? "en pausa" : "sin empresas"}: se queda en la cuenta)</span>`}</li>`).join("");
+      vista = `<details class="m-det" data-k="auto-vista" ${abiertos.has("auto-vista") ? "open" : ""}>
+        <summary>Ver el reparto: ${pd.n} empresas</summary>
+        <ul class="m-ac-lista">${filas}</ul>
+        <p class="m-dim">Se gastan unos ${esc(eur(pd.plan.gastoEur))} y quedan unos ${esc(eur(pd.plan.importe - pd.plan.gastoEur))} en la cuenta (margen del 2 %, tope por empresa y redondeo).
+        ${pd.orientativa ? "Orientativo: la lista real sale con el informe del mes." : "Al comprar, el iPhone vuelve a mirar los precios de ese momento."}</p></details>`;
+    }
+    return `<label class="m-campo m-importe">¿Cuánto inviertes?
+        <span class="m-euro"><input id="m-auto-total" type="text" inputmode="decimal" value="${esc(a.total === "" ? "" : num(Number(a.total), Number(a.total) % 1 ? 2 : 0))}" placeholder="500" autocomplete="off"><span aria-hidden="true">€</span></span></label>
+      ${urlComprar ? `<a class="m-btn m-btn-ppal m-btn-grande" id="m-auto-comprar" href="${esc(urlComprar)}">Comprar ahora</a>`
+                   : `<span class="m-btn m-btn-ppal m-btn-grande m-btn-off" aria-disabled="true">Comprar ahora</span>`}
+      <p class="m-dim m-bajo">${motivoNo ? esc(motivoNo) : `Se abre Scriptable con el resumen y no compra nada hasta que confirmes allí. Solo compra, nunca vende.`}</p>
+      <p class="m-dim">${demo ? "<strong>Cuenta Practice</strong> (dinero ficticio)" : "Cuenta real"}${repTxt.length ? ", repartido en " + esc(repTxt.join(", ")) : ""}.</p>
+      ${vista}
+      <details class="m-det" data-k="auto-opciones" ${abiertos.has("auto-opciones") ? "open" : ""}><summary>Cambiar cuenta o reparto</summary>
+        <label class="m-campo">Cuenta de Trading 212<select id="m-auto-entorno">
+          <option value="live" ${!demo ? "selected" : ""}>Cuenta real</option>
+          <option value="demo" ${demo ? "selected" : ""}>Practice (prueba, dinero ficticio)</option></select></label>
+        <div class="m-campo">Reparto entre secciones${secs.length > 1 ? ` <button class="m-btn m-btn-mini" data-accion="autoiguales">A partes iguales</button>` : ""}
+          <div class="m-auto-reps">${filasRep}</div>
+          <span class="${Math.abs(suma - 100) > 0.5 ? "m-auto-mal" : "m-dim"}">Suma: ${esc(num(suma, suma % 1 ? 1 : 0))} %</span></div>
+        ${fuera.length ? `<p class="m-dim">No se compran (las quitaste a mano): ${esc(fuera.join(", "))}. <button class="m-enlace" data-accion="autoincluir">Volver a incluirlas</button></p>` : ""}
+        <div class="m-acciones">${urlSimular ? `<a class="m-btn" href="${esc(urlSimular)}">Probar sin comprar</a>` : ""}</div>
+        <p class="m-dim">«Probar sin comprar» abre el iPhone y enseña lo que compraría, sin enviar nada a Trading 212.</p>
+      </details>`;
+  }
+
+  function vistaMes() {
+    if (!informe) return "";
+    cargarListaPublica();
+    const a = autoCfg(), secs = seccionesAuto(), pctR = repartoPct(a, secs);
+    const mes = mesActual(), demo = a.entorno === "demo";
+    const listaMes = !!(listaPublica && listaPublica.mes === mes && !listaPublica.prueba);
+    const apuntada = !demo && apuntadaDe(a, mes);
+    const pulsado = a.pulsado && a.pulsado.mes === mes && a.pulsado.entorno === a.entorno ? a.pulsado : null;
+    const ult = a.ultima && a.ultima.mes === mes ? a.ultima : null;
+
+    // 1 · la lista del mes (la publica el sistema)
+    let p1;
+    if (listaEstado !== "ok") p1 = paso(1, "activo", "Lista del mes", "comprobando…", "");
+    else if (listaMes) p1 = paso(1, "hecho", "Lista del mes", "publicada", `<p class="m-dim">${esc(textoPrecios(listaPublica.precios_de))}. Se ponen al día cada hora con la bolsa abierta.</p>`);
+    else if (listaFallo) p1 = paso(1, "activo", "Lista del mes", "sin comprobar", `<p class="m-dim">No he podido comprobarla (¿sin conexión?).</p>`);
+    else p1 = paso(1, "activo", "Lista del mes", "aún no", `<p class="m-dim">Sale el día 1, en cuanto termina el informe. Te llega un aviso al móvil.</p>`);
+
+    // 2 · comprar
+    let p2;
+    if (apuntada && !abiertos.has("otra-compra")) {
+      p2 = paso(2, "hecho", "Comprar en Trading 212", "hecho",
+        `<p class="m-dim">Ya has comprado este mes. <button class="m-enlace" data-accion="autootra">Comprar más</button></p>`);
+    } else if (pulsado && !abiertos.has("otra-compra")) {
+      const cuando = new Date(pulsado.ts), hoy = M.hoyISO() === M.iso(pulsado.ts - cuando.getTimezoneOffset() * 60000);
+      p2 = paso(2, "espera", "Comprar en Trading 212", "abierta",
+        `<p class="m-dim">Abriste la compra ${hoy ? "hoy" : "el " + esc(cuando.toLocaleDateString("es-ES", { day: "numeric", month: "short" }).replace(".", ""))} a las ${esc(horaCorta(pulsado.ts))}. <button class="m-enlace" data-accion="autootra">Abrirla otra vez</button></p>`);
+    } else {
+      p2 = paso(2, "activo", "Comprar en Trading 212", "", formularioCompra(a, secs, pctR, mes, listaMes));
+    }
+
+    // 3 · apuntarla en la cartera (lo que el iPhone dejó copiado)
+    const botonPegar = (ppal) => `<button class="m-btn ${ppal ? "m-btn-ppal m-btn-grande" : ""}" data-accion="autopegar">Pegar compra del iPhone</button>`;
+    const pegar = cuadroPegar();
+    let p3;
+    if (demo) {
+      p3 = paso(3, "espera", "Apuntar en tu cartera", "", `<p class="m-dim">Con la cuenta Practice es una prueba: no hace falta apuntar nada.</p>`);
+    } else if (apuntada) {
+      p3 = paso(3, "hecho", "Apuntar en tu cartera", "guardada",
+        `<p class="m-dim">${ult ? `${ult.n} compras guardadas el ${esc(diaCorto(ult.fecha))}` : "Guardada"}. Las tienes en <button class="m-enlace" data-accion="ir" data-vista="cartera">Cartera</button>.</p>`);
+    } else if (pulsado) {
+      p3 = paso(3, "activo", "Apuntar en tu cartera", "",
+        `<div class="m-foco"><p>¿Ya has comprado? Al terminar, el iPhone deja la compra copiada. Guárdala en tu cartera:</p>
+          ${botonPegar(true)}<p class="m-dim m-bajo">Si el iPhone te enseña «Pegar» o «Permitir pegar», tócalo.</p></div>${pegar}`);
+    } else {
+      p3 = paso(3, "espera", "Apuntar en tu cartera", "",
+        `<p class="m-dim">Al terminar la compra, el iPhone la deja copiada. Vuelve aquí y pulsa:</p><div class="m-acciones">${botonPegar(false)}</div>${pegar}`);
+    }
+
+    const hecho = apuntada && !abiertos.has("otra-compra");
+    return `<section class="m-hero">
+        <h2 class="m-hero-mes">${esc(mayus(nombreMes(mes)))}</h2>
+        <p class="m-hero-sub">${hecho ? "La compra del mes está hecha y guardada." : "Tu compra del mes, en tres pasos."}</p>
+        <ol class="m-pasos-mes">${p1}${p2}${p3}</ol>
+        <p class="m-nota">¿Primera vez o te pide actualizar el script? <button class="m-enlace" data-accion="ir" data-vista="mas" data-abrir="mas-iphone">Preparar el iPhone</button></p>
+      </section>` + resumenCartera();
+  }
+
+  /** Si no se pudo leer lo copiado: un cuadro para pegarlo a mano. */
+  function cuadroPegar() {
+    return pegarManual ? `<div class="m-auto-pegar"><label class="m-campo">Pega aquí lo que copió el iPhone (mantén pulsado → Pegar)<textarea id="m-auto-pegado" rows="3" placeholder="VIGIA-COMPRA1:…"></textarea></label>
+        <button class="m-btn m-btn-ppal" data-accion="autopegartexto">Guardar en mi cartera</button></div>` : "";
+  }
+
+  /** La cartera en una línea, en «Este mes». */
+  function resumenCartera() {
+    const { val } = valoresPos();
+    const filas = val.filas.filter((f) => f.valor != null);
+    if (!filas.length) return "";
+    const valor = filas.reduce((s, f) => s + f.valor, 0), coste = filas.reduce((s, f) => s + f.coste, 0);
+    const r = coste > 0 ? valor / coste - 1 : null;
+    const mk = ops.length ? M.marcador(ops, informe.empresas, informe.spy, informe.datos_a) : null;
+    return `<button class="m-card m-mini-cartera" data-accion="ir" data-vista="cartera">
+      <span class="m-mini-t">Mi cartera</span>
+      <span class="m-mini-v num">${usd(valor, 0)} <span class="${(r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${r != null ? signo(r * 100, 1) + " %" : ""}</span></span>
+      ${mk ? `<span class="m-dim">${mk.diferencia >= 0 ? "Por delante" : "Por detrás"} del S&amp;P 500 en ${usd(Math.abs(mk.diferencia), 0)}</span>` : ""}
+    </button>`;
   }
   const pct2 = (inf) => pct((inf && inf.parametros && inf.parametros.tope_posicion) || 0.25);
+
+  /** «Preparar el iPhone» (en Más). */
+  function bloqueIphone() {
+    return `<ol class="m-pasos">
+        <li><strong>Instala Scriptable</strong> (gratis, App Store).</li>
+        <li>Pulsa <strong>«Copiar el script»</strong> (abajo). En Scriptable: «+» arriba a la derecha, pega, toca el título y llámalo exactamente <code>${esc(NOMBRE_SCRIPT)}</code> → <em>Done</em>. <span class="m-dim">Para actualizarlo: en Scriptable, los tres puntos (…) de «${esc(NOMBRE_SCRIPT)}» → mantén pulsado el texto → <em>Select All</em> → <em>Paste</em> → <em>Done</em>.</span></li>
+        <li><strong>Clave:</strong> en Trading 212 → Settings → API (Beta) → crea una clave con el permiso <strong>«Orders: execute»</strong> y, recomendado, los de solo lectura <strong>«Orders: read»</strong> y <strong>«History: orders»</strong> (así, si Trading 212 no contesta a una orden, el iPhone comprueba solo si entró). Ninguno puede vender ni sacar dinero. Scriptable te la pide la primera vez que compras: copia la <em>API key</em> → <em>Pegar</em>; luego el <em>API secret</em> → <em>Pegar</em>. Se guarda solo en el llavero del iPhone.</li>
+        <li><strong>Avisos:</strong> app <strong>ntfy</strong> (gratis, sin cuenta), suscrita a tu tema privado. Te avisa cuando sale la lista del mes.</li>
+        <li><strong>Dinero:</strong> tenlo en Trading 212 antes de pulsar «Comprar ahora», con algo de margen.</li>
+      </ol>
+      <div class="m-acciones"><button class="m-btn m-btn-ppal" data-accion="autocopiarscript">Copiar el script</button></div>
+      ${scriptAMano && scriptTxt ? `<div class="m-auto-pegar"><p class="m-dim">Este navegador no me deja copiarlo solo. Toca «Seleccionar todo» y luego <em>Copy</em> (o mantén pulsado dentro → <em>Select All</em> → <em>Copy</em>).</p>
+        <textarea id="m-auto-script" rows="6" readonly>${esc(scriptTxt)}</textarea>
+        <button class="m-btn" data-accion="autoseleccionarscript">Seleccionar todo</button></div>` : ""}`;
+  }
+
+  /** «Cómo funciona la compra» (en Más). */
+  function bloqueComoCompra() {
+    return `<ul class="m-ac-lista">
+        <li><strong>Cuándo:</strong> el día 1 de cada mes, en cuanto termina el informe, Vigía publica la lista del mes y te avisa en el móvil. Luego, cada hora con la bolsa de EE. UU. abierta, le pone los precios al día (mismas empresas). Tú compras cuando quieras ese mes. Si la bolsa está cerrada, Trading 212 deja la orden pendiente hasta que abre y reserva un poco más (≈5 %) hasta entonces.</li>
+        <li><strong>Euros y dólares:</strong> pagas en euros y Trading 212 convierte solo (0,15 %). Su API pide número de acciones, así que el iPhone lo calcula con el precio y el cambio <strong>de ese momento</strong>. Se gasta el 98 % para que una subida o la comisión no dejen la última orden sin saldo.</li>
+        <li><strong>Reparto:</strong> tu importe se divide entre secciones con tus porcentajes y, dentro de cada una, a partes iguales entre sus empresas sin pasar del ${esc(pct2(informe))} de tu cartera por empresa. Una sección en pausa no se invierte: ese dinero se queda en la cuenta.</li>
+        <li><strong>Tu cartera:</strong> al terminar, el iPhone deja la compra copiada; «Pegar compra del iPhone» la guarda en Cartera. Se guarda solo en este iPhone, dentro de Vigía (no en Safari si usas el icono de la pantalla de inicio, y al revés): ábrelo siempre del mismo sitio.</li>
+        <li><strong>Seguridad:</strong> esta página no puede comprar sola: siempre confirmas en el iPhone. Si pulsas otra vez el mismo mes, te pregunta; si algo se corta a mitad, no repite; las listas de prueba nunca se compran con dinero real; tu importe, tu cartera y tu clave se quedan en tu iPhone.</li>
+      </ul>`;
+  }
 
   function enlazarAuto() {
     const tot = document.getElementById("m-auto-total");
@@ -554,17 +572,26 @@
     if (ent) ent.addEventListener("change", (e) => { const a = autoCfg(); a.entorno = e.target.value === "demo" ? "demo" : "live"; guardarAuto(a); pintar(); });
     if ($m.querySelector('[data-accion="autocopiarscript"]')) precargarScript().catch(() => { /* se reintenta al tocar */ });
     const comprar = document.getElementById("m-auto-comprar");
-    if (comprar) comprar.addEventListener("click", () => { esperandoCompra = Date.now(); });
+    // Al tocar «Comprar ahora» se apunta (aquí, en este iPhone) que se abrió la compra: así, al volver,
+    // el paso 3 («Pegar compra del iPhone») sale destacado. No se pinta de nuevo: el enlace tiene que abrirse.
+    if (comprar) comprar.addEventListener("click", () => { const a = autoCfg(); a.pulsado = { mes: mesActual(), ts: Date.now(), entorno: a.entorno }; guardarAuto(a); });
     if (!vigilaVuelta) { vigilaVuelta = true; document.addEventListener("visibilitychange", alVolverAVigia); }
   }
 
   async function onAccionAuto(accion, b) {
     const a = autoCfg();
     if (accion === "autoiguales") { a.reparto = {}; guardarAuto(a); pintar(); return; }
+    if (accion === "autoincluir") { cfg.t212Fuera = []; guardar(CLAVE_CFG, cfg); pintar(); return; }
+    if (accion === "autootra") { abiertos.add("otra-compra"); pintar(); return; }
     if (accion === "autopegar") {
       let texto = "";
       try { texto = await navigator.clipboard.readText(); } catch (e) { texto = ""; }
-      if (!M.leerCompraIphone(texto)) { pegarManual = true; aviso = texto ? "Lo que hay copiado no es una compra del iPhone. Tócalo en el aviso del iPhone o pégalo abajo." : ""; pintar(); const t = document.getElementById("m-auto-pegado"); if (t) t.focus(); return; }
+      if (!M.leerCompraIphone(texto)) {
+        pegarManual = true;
+        avisar(texto ? "Lo que hay copiado no es una compra del iPhone. En Scriptable, abre «Vigia Compra» → «Copiar la última compra para Vigía» y vuelve a pulsar «Pegar compra del iPhone». O pégala en el cuadro."
+                     : "No he podido leer lo copiado. Vuelve a pulsar «Pegar compra del iPhone» y, si el iPhone te enseña «Pegar», tócalo. O pégala en el cuadro.", "mal");
+        const t = document.getElementById("m-auto-pegado"); if (t) t.focus(); return;
+      }
       apuntarCompraIphone(texto); return;
     }
     if (accion === "autopegartexto") { const t = document.getElementById("m-auto-pegado"); apuntarCompraIphone(t ? t.value : ""); return; }
@@ -574,13 +601,12 @@
       try { ok = await copiarScript(); } catch (e) { ok = false; }
       if (ok) {
         scriptAMano = false;
-        aviso = `Script copiado ✓. En Scriptable: si ya tienes «${NOMBRE_SCRIPT}», tócale los tres puntos (…) → mantén pulsado el texto → Select All → Paste → Done. Si no, «+» → pega → llámalo «${NOMBRE_SCRIPT}».`;
-        pintar(); window.scrollTo({ top: 0, behavior: "smooth" });
+        avisar(`Script copiado. En Scriptable: si ya tienes «${NOMBRE_SCRIPT}», tócale los tres puntos (…) → mantén pulsado el texto → Select All → Paste → Done. Si no, «+» → pega → llámalo «${NOMBRE_SCRIPT}».`, "ok");
         return;
       }
       try { await precargarScript(); } catch (e) { /* sin conexión */ }
-      if (scriptTxt) { scriptAMano = true; abiertos.add("auto-config"); pintar(); const t = document.getElementById("m-auto-script"); if (t) t.scrollIntoView({ block: "center" }); }
-      else { aviso = "No he podido descargar el script (¿sin conexión?). Vuelve a intentarlo en un momento."; pintar(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      if (scriptTxt) { scriptAMano = true; abiertos.add("mas-iphone"); pintar(); const t = document.getElementById("m-auto-script"); if (t) t.scrollIntoView({ block: "center" }); }
+      else avisar("No he podido descargar el script (¿sin conexión?). Vuelve a intentarlo en un momento.", "mal");
       return;
     }
     if (accion === "autoseleccionarscript") {
@@ -594,23 +620,28 @@
     const c = M.leerCompraIphone(texto);
     if (!c) {
       const t = String(texto || "").trim();
-      aviso = !t ? "No hay nada pegado. En el iPhone: Scriptable → «Vigia Compra» → «Copiar la última compra para Vigía», y vuelve a pegar."
+      avisar(!t ? "No hay nada pegado. En el iPhone: Scriptable → «Vigia Compra» → «Copiar la última compra para Vigía», y vuelve a pegar."
         : !t.includes("VIGIA-COMPRA1:") ? `Eso no es una compra del iPhone: empieza por «${t.slice(0, 24)}…» (${t.length} caracteres). En el iPhone: Scriptable → «Vigia Compra» → «Copiar la última compra para Vigía», y vuelve a pegar.`
-        : `La compra copiada está incompleta o dañada (${t.length} caracteres). Vuelve a copiarla en Scriptable («Copiar la última compra para Vigía») y pégala otra vez. Si sigue igual, haz una captura de este mensaje.`;
-      pintar(); window.scrollTo({ top: 0, behavior: "smooth" }); return;
+        : `La compra copiada está incompleta o dañada (${t.length} caracteres). Vuelve a copiarla en Scriptable («Copiar la última compra para Vigía») y pégala otra vez. Si sigue igual, haz una captura de este mensaje.`, "mal");
+      return;
     }
     const a = autoCfg();
-    if (c.entorno === "demo") { aviso = `Era una compra de prueba (cuenta Practice, ${nombreMes(c.mes)}): no se apunta en tu cartera.`; pegarManual = false; pintar(); return; }
-    if (a.apuntadas.includes(c.id)) { aviso = `La compra de ${nombreMes(c.mes)} ya estaba apuntada.`; pegarManual = false; pintar(); return; }
+    if (c.entorno === "demo") { pegarManual = false; avisar(`Era una compra de prueba (cuenta Practice, ${nombreMes(c.mes)}): no se guarda en tu cartera.`, "info"); return; }
+    if (a.apuntadas.includes(c.id)) {
+      pegarManual = false;
+      avisar(`Esta compra de ${nombreMes(c.mes)} ya estaba guardada en tu cartera. No se ha duplicado.`, "ok", "cartera"); return;
+    }
     const nuevas = M.opsDeCompraIphone(c, M.hoyISO()).map((o) => M.normalizarOperacion(o).op).filter(Boolean);
-    if (!nuevas.length) { aviso = "Esa compra no trae operaciones válidas."; pintar(); return; }
-    const txt = nuevas.map((o) => `${o.ticker}: ${num(o.acciones, 3)} acc. × ${num(o.precio)} $`).join("\n");
-    if (!window.confirm(`Apuntar ${nuevas.length} compras de ${nombreMes(c.mes)} (precio de la lista; el real de Trading 212 será parecido):\n\n${txt}\n\n¿Seguir?`)) return;
+    if (!nuevas.length) { avisar("Esa compra no trae operaciones válidas.", "mal"); return; }
+    const usdTotal = nuevas.reduce((s, o) => s + o.acciones * o.precio, 0);
+    if (!window.confirm(`¿Guardar en tu cartera ${nuevas.length} compras de ${nombreMes(c.mes)} (≈ ${usd(usdTotal, 0)})?\n\nSe guardan solo en este iPhone, con el precio de la lista (el de Trading 212 será parecido).`)) return;
     ops = [...ops, ...nuevas]; guardar(CLAVE_OPS, ops);
-    a.apuntadas = [...a.apuntadas, c.id].slice(-36); guardarAuto(a);
+    a.apuntadas = [...a.apuntadas, c.id].slice(-36);
+    a.ultima = { id: c.id, mes: c.mes, n: nuevas.length, fecha: M.hoyISO(), usd: Math.round(usdTotal * 100) / 100 };
+    guardarAuto(a);
     pegarManual = false;
-    aviso = `Apuntadas ${nuevas.length} compras de ${nombreMes(c.mes)} (${nuevas.map((o) => o.ticker).join(", ")}).`;
-    pintar(); window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!almacenamientoOk) { avisar("Este navegador no deja guardar datos (¿modo privado?): la compra se perderá al cerrar.", "mal"); return; }
+    avisar(`Guardadas en tu cartera las ${nuevas.length} compras de ${nombreMes(c.mes)} (≈ ${usd(usdTotal, 0)}).`, "ok", "cartera");
   }
 
   /** Buenas, pero no están en Trading 212: se enseñan y NO se invierten (el informe ya les quitó la plaza). */
@@ -618,8 +649,8 @@
     const lista = (P && P.no_t212) || [];
     if (!lista.length) return "";
     const filas = lista.map((x) => `<li><strong>${esc(x.ticker)}</strong>${x.nombre ? ` · ${esc(x.nombre)}` : ""}${x.veredicto && x.veredicto !== "SIN_TESIS" ? ` <span class="pill v-${esc(x.veredicto)}">${esc(String(x.veredicto).replace("_", " "))}</span>` : ""}${(x.por_que || []).length ? `<br><span class="m-dim">${esc(x.por_que.join(" · "))}</span>` : ""}</li>`).join("");
-    return `<div class="m-no-t212"><strong>Buenas, pero no están en Trading 212 (${lista.length})</strong>
-      <p class="m-dim">Cumplen todo y habrían entrado, pero en Trading 212 no se pueden comprar (no están o son de solo lectura): <strong>no se invierten</strong> (ni aquí, ni en la tarta, ni en «Comprar en Trading 212»). Su plaza la ocupa la siguiente mejor.</p>
+    return `<div class="m-no-t212">
+      <p class="m-dim">Cumplen todo, pero en Trading 212 no se pueden comprar (no están o son de solo lectura): <strong>no se invierten</strong>. Su plaza la ocupa la siguiente mejor.</p>
       <ul>${filas}</ul></div>`;
   }
   /** Aviso si este mes el informe no pudo comprobar qué hay en Trading 212. */
@@ -629,86 +660,95 @@
     return `<div class="m-aviso">Este mes <strong>no se ha podido comprobar</strong> qué empresas están en Trading 212${t.aviso ? ` (${esc(t.aviso)})` : ""}. Alguna elegida podría no estar: al comprar, Trading 212 rechazaría esa orden y el iPhone te diría cuál.</div>`;
   }
 
-  function seccionPaquetes() {
+  /** Lo que se sabe de la sección en una frase (y el detalle, para «Qué es y cuánto fiarse»). */
+  function pruebaDeSeccion(sel) {
+    const ac = informe.autocorreccion || null;
+    const grupoSel = GRUPO_PAQ[sel], valSel = ac && grupoSel && ((ac.validacion || {}).grupos || {})[grupoSel];
+    const indice = sel === "calidad_g" ? "S&P 500" : "Russell 2000";
+    if (retirado(sel)) return { corto: "Retirada: no superó la prueba histórica. No compres por ella.", clase: "m-mal",
+      largo: "Sale porque este informe es anterior al cambio: lanza el «Recomendador mensual» (GitHub → Actions) para tener el informe nuevo." };
+    if (sel === "dividendos") return { corto: "Sin probar en el pasado: experimental.", clase: "m-warn",
+      largo: "Esta sección no se ha podido probar en el pasado (faltan las empresas que quebraron o salieron del índice, y las cifras históricas son de supervivientes). Mira «¿Funcionan las secciones?» en Más antes de poner dinero serio. Ojo fiscal: los dividendos tributan cada año como ahorro (en EE. UU. retienen un 15 % que normalmente puedes descontar); la revalorización, solo al vender." };
+    let corto = "", largo = "";
+    if (valSel && valSel.variante && valSel.variante !== VARIANTE_INICIAL[grupoSel]) {
+      corto = `La autocorrección ha cambiado el filtro a «${NOMBRE_VARIANTE[valSel.variante] || valSel.variante}».`;
+      largo = `Con los datos al día es el que mejor bate al ${INDICE_GRUPO[grupoSel]} en la prueba histórica (${signo((valSel.ex12 ?? NaN) * 100, 1)} puntos a 1 año, ${signo((valSel.ex24 ?? NaN) * 100, 1)} a 2 años). Faltan las empresas que quebraron.`;
+    } else if (sel === "calidad_g") {
+      largo = "Probada en el pasado (cuentas tal como se conocían en cada fecha, 2015-2025, ~670 empresas grandes de hoy): las 15 de mejor nota de calidad rindieron +2,4 puntos más que el S&P 500 a 1 año, +6,3 a 2 años y +5,7 a 3 años. Acertó el 48 % de las compras a 1 año (sin criterio, 44 %), pero las que aciertan ganan más de lo que pierden las que fallan. Ventaja modesta: en 2015-2019 quedó empatada con el índice. Faltan las que quebraron.";
+    } else if (sel === "lynch_p") {
+      largo = "Probada en el pasado (cuentas tal como se conocían en cada fecha, 2015-2025, ~1.100 empresas pequeñas de hoy): rindió +5,9 puntos al año más que el Russell 2000 a 1 año y +14,9 a 2 años. Acertó (batió al Russell 2000) el 54 % de las compras a 1 año y el 60 % a 3 años, frente a un 47-48 % sin criterio. Faltan las empresas que quebraron, así que la realidad será algo peor.";
+    }
+    if (!corto) {
+      const x12 = valSel && valSel.ex12 != null ? valSel.ex12 : (sel === "calidad_g" ? 0.024 : sel === "lynch_p" ? 0.059 : null);
+      corto = x12 != null ? `En la prueba 2015-2025: ${signo(x12 * 100, 1)} puntos al año sobre el ${indice}.` : "";
+    }
+    if (valSel && valSel.activo && valSel.ex24 != null && ac.validacion.actualizado) {
+      largo += ` Revalidada el ${fecha(ac.validacion.actualizado)} con las cuentas y precios al día: ${signo(valSel.ex12 * 100, 1)} puntos a 1 año y ${signo(valSel.ex24 * 100, 1)} a 2 años frente al ${INDICE_GRUPO[grupoSel]}. Se repite cada mes.`;
+    }
+    return { corto, largo, clase: "m-bien" };
+  }
+
+  function vistaEmpresas() {
     const inf = informe;
     const paqs = paquetesDe(inf);
     let claves = ordenPaqs().filter((k) => paqs[k]);
     if (!claves.length) claves = Object.keys(paqs);     // informe muy antiguo: solo trae un paquete retirado
     if (!claves.includes(cfg.paquete)) cfg.paquete = claves[0];
     const sel = cfg.paquete, P = paqs[sel];
-    const importe = parseFloat(String(cfg.importe).replace(",", "."));
-    const hayImporte = importe > 0;
-    const { valorPos } = valoresPos();
     const cands = P.candidatas || [];
-    let reparto = { compras: {}, sobrante: 0 };
-    if (hayImporte && cands.length) {
-      reparto = M.repartir(importe, cands.map((c) => c.ticker), valorPos, inf.parametros.tope_posicion);
-    }
-    const totalTras = Object.values(valorPos).reduce((s, v) => s + v, 0) + Object.values(reparto.compras).reduce((s, v) => s + v, 0);
+    const pd = planDelMes();
+    const planEur = pd ? pd.porEmpresa : {};
+    const pr = pruebaDeSeccion(sel);
 
-    let h = `<h2>Este mes <span class="m-sub">${esc(inf.mes)} · precios a ${esc(fecha(inf.datos_a))}</span></h2>` + avisoT212();
-    (inf.avisos || []).forEach((a) => (h += `<div class="m-aviso">⚠️ ${esc(a)}</div>`));
-    h += `<div class="m-paquetes" role="group" aria-label="Paquete de inversión">${claves.map((k) =>
+    let h = `<h2 class="m-vista-t">Empresas de ${esc(nombreMes(inf.mes))}</h2>` + avisoT212();
+    (inf.avisos || []).forEach((a) => (h += `<div class="m-aviso">${esc(a)}</div>`));
+    h += `<div class="m-paquetes" role="group" aria-label="Sección">${claves.map((k) =>
       `<button class="m-paq" data-accion="paquete" data-paq="${k}" aria-pressed="${k === sel}">
-         <span class="m-paq-h">${esc(paqs[k].etiqueta || NOMBRE_PAQ[k])}</span>
-         <span class="m-paq-n">${(paqs[k].candidatas || []).length} elegida${(paqs[k].candidatas || []).length === 1 ? "" : "s"}</span></button>`).join("")}</div>`;
-    h += `<div class="m-paq-info"><strong>${esc(P.nombre)}</strong> <span class="m-sub">${esc(P.horizonte)}</span>
-            ${P.descripcion ? `<p class="m-dim">${esc(P.descripcion)}</p>` : ""}
-            ${(P.criterios || []).length ? `<details class="m-det"><summary>Criterios exactos</summary><ul>${P.criterios.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
-          </div>`;
-    const ac = inf.autocorreccion || null;
-    const grupoSel = GRUPO_PAQ[sel], valSel = ac && grupoSel && ((ac.validacion || {}).grupos || {})[grupoSel];
-    if (retirado(sel)) {
-      h += `<div class="m-aviso"><strong>Paquete retirado:</strong> no superó la prueba histórica. Sale porque este informe es anterior al cambio: lanza el «Recomendador mensual» (GitHub → Actions) para tener el informe nuevo. No compres por él.</div>`;
-    } else if (sel === "dividendos") {
-      h += `<div class="m-aviso">Esta sección <strong>no se ha podido probar en el pasado</strong> (faltan las empresas que quebraron o salieron del índice, y las cifras históricas de abajo son de supervivientes). Mira «Seguimiento» más abajo antes de poner dinero serio. Ojo fiscal: los dividendos tributan cada año como ahorro (en EE. UU. retienen un 15 % que normalmente puedes descontar), la revalorización solo al vender.</div>`;
-    } else if (valSel && valSel.variante && valSel.variante !== VARIANTE_INICIAL[grupoSel]) {
-      h += `<div class="m-aviso">La <strong>autocorrección</strong> ha cambiado el filtro de esta sección a <strong>${esc(NOMBRE_VARIANTE[valSel.variante] || valSel.variante)}</strong>: con los datos al día es el que mejor bate al ${esc(INDICE_GRUPO[grupoSel])} en la prueba histórica (${signo((valSel.ex12 ?? NaN) * 100, 1)} puntos a 1 año, ${signo((valSel.ex24 ?? NaN) * 100, 1)} a 2 años). Faltan las empresas que quebraron: el juez es «Seguimiento», más abajo.</div>`;
-    } else if (sel === "calidad_g") {
-      h += `<div class="m-aviso">Este paquete <strong>sí se ha probado en el pasado</strong> (cuentas tal como se conocían en cada fecha, 2015-2025, ~670 empresas grandes de hoy): las 15 de mejor nota de calidad rindieron <strong>+2,4 puntos más que el S&amp;P 500</strong> a 1 año, +6,3 a 2 años y +5,7 a 3 años, y más que las grandes elegidas sin criterio. Acertó el 48 % de las compras a 1 año (sin criterio, 44 %), pero las que aciertan ganan más de lo que pierden las que fallan. Ventaja modesta: en 2015-2019 quedó empatado con el índice. Faltan las que quebraron: el juez es «Seguimiento», más abajo.</div>`;
-    } else if (sel === "lynch_p") {
-      h += `<div class="m-aviso">Este paquete <strong>sí se ha probado en el pasado</strong> (cuentas tal como se conocían en cada fecha, 2015-2025, ~1.100 empresas pequeñas de hoy): rindió <strong>+5,9 puntos al año más que el Russell 2000</strong> a 1 año y +14,9 a 2 años, y algo más que elegir sin criterio entre las mismas pequeñas (+1,7 a 1 año, dentro del margen de error; +5,3 a 2 años). Acertó (batió al Russell 2000) el 54 % de las compras a 1 año y el 60 % a 3 años, frente a un 47-48 % sin criterio. Faltan las empresas que quebraron, así que la realidad será algo peor: el juez es «Seguimiento», más abajo.</div>`;
-    }
-    if (valSel && valSel.activo && valSel.ex24 != null && ac.validacion.actualizado) {
-      h += `<p class="m-nota">Revalidado el ${esc(fecha(ac.validacion.actualizado))} con las cuentas y precios al día: ${signo(valSel.ex12 * 100, 1)} puntos a 1 año y ${signo(valSel.ex24 * 100, 1)} a 2 años frente al ${esc(INDICE_GRUPO[grupoSel])}. Se repite cada mes (ver «Autocorrección»).</p>`;
-    }
-    h += `<label class="m-campo">¿Cuánto vas a invertir ahora en este paquete? ($)
-            <input id="m-importe" type="text" inputmode="decimal" placeholder="p. ej. 500" value="${esc(cfg.importe)}" autocomplete="off"></label>`;
+         <span class="m-paq-h">${esc(NOMBRE_CORTO[k] || paqs[k].etiqueta || NOMBRE_PAQ[k])}</span>
+         <span class="m-paq-n">${(paqs[k].candidatas || []).length} empresa${(paqs[k].candidatas || []).length === 1 ? "" : "s"}</span></button>`).join("")}</div>`;
+    h += `<div class="m-paq-info">
+        ${P.descripcion ? `<p>${esc(P.descripcion)}</p>` : ""}
+        ${pr.corto ? `<p><span class="m-chip ${pr.clase}">${esc(pr.corto)}</span></p>` : ""}
+        <details class="m-det" data-k="emp-que-${esc(sel)}" ${abiertos.has("emp-que-" + sel) ? "open" : ""}><summary>Qué es y cuánto fiarse</summary>
+          ${pr.largo ? `<p>${esc(pr.largo)}</p>` : ""}
+          ${(P.criterios || []).length ? `<p><strong>Criterios exactos</strong></p><ul>${P.criterios.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+          <p class="m-dim">Precios a ${esc(fecha(inf.datos_a))}. El juez de verdad es «¿Funcionan las secciones?», en Más.</p>
+        </details>
+      </div>`;
 
     if (!cands.length) {
-      h += `<p class="m-vacio"><strong>Ninguna empresa cumple hoy los criterios de este paquete.</strong> No fuerces ninguna compra: el dinero puede esperar.</p>`;
+      h += `<p class="m-vacio"><strong>Ninguna empresa cumple hoy los criterios de esta sección.</strong> No fuerces ninguna compra: ese dinero se queda en la cuenta.</p>`;
     } else {
-      cands.forEach((c) => (h += tarjetaCandidata(c, sel, reparto, valorPos, totalTras, hayImporte)));
-      if (reparto.sobrante > 0.005) {
-        h += `<div class="m-aviso">${usd(reparto.sobrante)} no caben por los topes (máx. ${pct(inf.parametros.tope_posicion)} por empresa): guárdalos para el mes que viene, no los fuerces.</div>`;
-      }
-      if (!retirado(sel)) h += bloqueT212(sel, P, cands, reparto, hayImporte);
+      cands.forEach((c) => (h += tarjetaCandidata(c, sel, planEur)));
     }
-    h += bloqueNoT212(P);
 
+    const mas = [];
+    const noT = (P && P.no_t212) || [];
+    if (noT.length) mas.push(`<details class="m-det" data-k="emp-not212"><summary>No están en Trading 212 (${noT.length})</summary>${bloqueNoT212(P)}</details>`);
     const otras = [].concat((P.vetadas || []).map((v) => `<li><strong>${esc(v.ticker)}</strong> (frenada): ${esc(v.motivo)}</li>`),
                             (P.en_espera || []).map((v) => `<li><strong>${esc(v.ticker)}</strong>: ${esc(v.motivo)}</li>`));
-    if (otras.length) h += `<details class="m-det"><summary>Otras que cumplían los criterios (${otras.length})</summary><ul>${otras.join("")}</ul></details>`;
+    if (otras.length) mas.push(`<details class="m-det"><summary>Otras que cumplían los criterios (${otras.length})</summary><ul>${otras.join("")}</ul></details>`);
     if (sel === "dividendos") {
-      h += tablaDividendos(inf.dividendos || {});
+      mas.push(tablaDividendos(inf.dividendos || {}));
       const d = inf.dividendos || {}, rd = d.resumen || {};
-      h += `<p class="m-nota">Universo: ${esc(d.fuente || "small caps")} · ${rd.n_universo ?? "—"} empresas · ${rd.n_pagan ?? "—"} pagan dividendo regular · ${rd.n_puerta_dividendo ?? "—"} cumplen la puerta del dividendo (≥5 años pagando, sin recortes) · ${rd.n_elegibles ?? "—"} elegibles tras revisar caja, deuda y dilución en la SEC.${d.descartes ? " Descartes más comunes: " + Object.entries(d.descartes).slice(0, 4).map(([k, v]) => esc(k) + " (" + v + ")").join(", ") + "." : ""}</p>`;
-      return `<section class="m-card">${h}</section>`;
+      mas.push(`<p class="m-nota">Universo: ${esc(d.fuente || "small caps")}: ${rd.n_universo ?? "—"} empresas, ${rd.n_pagan ?? "—"} pagan dividendo regular, ${rd.n_puerta_dividendo ?? "—"} llevan ≥5 años pagando sin recortes y ${rd.n_elegibles ?? "—"} son elegibles tras revisar caja, deuda y dilución.</p>`);
+    } else {
+      const r = inf.resumen || {};
+      mas.push(`<p class="m-nota">Este mes había ${r.n_lista ?? "—"} empresas elegibles; cumplen esta sección ${P.n_aptas ?? "—"}.</p>`);
     }
-    const r = inf.resumen || {};
-    h += `<p class="m-nota">Universo de este mes: ${r.n_lista ?? "—"} empresas elegibles${r.n_tier_a != null ? ` (${r.n_tier_a} con análisis de IA favorable, ${r.n_tier_b} solo con cribado cuantitativo)` : ""}; ${r.n_con_senal ?? "—"} con 5 años de precios. Cumplen este paquete: ${P.n_aptas ?? "—"}.</p>`;
-    return `<section class="m-card">${h}</section>`;
+    h += mas.join("");
+    h += `<div class="m-acciones"><button class="m-btn" data-accion="ir" data-vista="fichas">Todas las fichas del bot</button></div>`;
+    return h;
   }
 
   function seccionSeguimiento() {
     const seg = informe && informe.seguimiento;
-    let h = `<h2>¿Funcionan los paquetes? <span class="m-sub">seguimiento automático</span></h2>
-      <p class="m-dim">Cada mes la herramienta apunta qué habría elegido cada paquete y, con los meses, mide cuánto habría rendido frente al S&amp;P 500 (la sección de dividendos, frente al Russell 2000) y frente al resto del universo (todas las empresas elegibles a partes iguales). Es información pública de empresas: no usa tu cartera.</p>`;
+    let h = `<p class="m-dim">Cada mes la herramienta apunta qué habría elegido cada sección y, con los meses, mide cuánto habría rendido frente al S&amp;P 500 (la sección de dividendos, frente al Russell 2000) y frente al resto del universo (todas las empresas elegibles a partes iguales). Es información pública de empresas: no usa tu cartera.</p>`;
     // informes guardados antes de retirar paquetes pueden traer cohortes de los retirados: no se enseñan
     const cohortes = ((seg && seg.cohortes) || []).filter((c) => ordenPaqs().includes(c.paquete));
     if (!seg || !cohortes.length) {
       h += `<p class="m-vacio">Aún no hay historial: la primera cifra aparece cuando haya un informe anterior con al menos unos días de recorrido, y es fiable de verdad a partir de 12-24 meses.</p>`;
-      return `<section class="m-card">${h}</section>`;
+      return h;
     }
     const fila = (k) => {
       const s = (seg.resumen || {})[k]; if (!s || !s.cohortes) return "";
@@ -735,16 +775,15 @@
       ${recientes.map((c) => `<tr><td>${esc(c.mes)} · ${esc(nombrePaq(c.paquete))}${c.n_sin_precio ? ` <span class="m-dim">(${c.n_sin_precio} sin precio)</span>` : ""}</td>
         <td class="num">${c.dias}</td><td class="num">${c.rent != null ? signo(c.rent * 100, 1) + " %" : "—"}</td><td class="num">${c.spy != null ? signo(c.spy * 100, 1) + " % <span class=\"m-dim\">" + (c.ref === "IWM" ? "R2000" : "S&amp;P") + "</span>" : "—"}</td></tr>`).join("")}</table></details>`;
     h += `<div class="m-aviso">${esc(seg.aviso || "")}</div>`;
-    return `<section class="m-card">${h}</section>`;
+    return h;
   }
 
   function seccionAutocorreccion() {
     const ac = informe && informe.autocorreccion;
-    let h = `<h2>Autocorrección <span class="m-sub">se ajusta sola, con reglas fijadas de antemano</span></h2>
-      <p class="m-dim">Según se acumulan datos, el sistema corrige su método solo. Para no dar bandazos por una racha de dos meses, cada ajuste exige un mínimo de datos y una diferencia clara (intervalo de confianza al 90 %). Las reglas están escritas en <code>backend/mensual/autocorreccion.py</code> y no se tocan a la vista de los resultados.</p>`;
+    let h = `<p class="m-dim">Según se acumulan datos, el sistema corrige su método solo. Para no dar bandazos por una racha de dos meses, cada ajuste exige un mínimo de datos y una diferencia clara (intervalo de confianza al 90 %). Las reglas están escritas en <code>backend/mensual/autocorreccion.py</code> y no se tocan a la vista de los resultados.</p>`;
     if (!ac) {
       h += `<p class="m-vacio">Se activa con el próximo informe mensual.</p>`;
-      return `<section class="m-card m-autocorr">${h}</section>`;
+      return `<div class="m-autocorr">${h}</div>`;
     }
     const val = ac.validacion || {}, grupos = val.grupos || {};
     const pp = (x) => (x == null ? "—" : signo(x * 100, 1) + " pp");
@@ -795,84 +834,113 @@
     }).join("")}</ul>`;
     if ((ac.notas || []).length) h += ac.notas.map((n) => `<div class="m-aviso">${esc(n)}</div>`).join("");
     else h += `<p class="m-nota">Este mes la autocorrección no ha cambiado nada.</p>`;
-    return `<section class="m-card m-autocorr">${h}</section>`;
+    return `<div class="m-autocorr">${h}</div>`;
   }
 
-  function seccionCartera() {
+  /** Una fila desplegable (las de Más y Cartera): título, subtítulo y contenido. */
+  function fila(k, titulo, sub, contenido) {
+    return `<details class="m-mas" data-k="${esc(k)}" ${abiertos.has(k) ? "open" : ""}>
+      <summary><span><strong>${titulo}</strong>${sub ? `<small>${sub}</small>` : ""}</span></summary>
+      <div class="m-mas-c">${contenido}</div></details>`;
+  }
+
+  function vistaCartera() {
     const { calc, val } = valoresPos();
-    let h = `<h2>Mi cartera</h2>`;
+    const a = autoCfg();
+    let h = `<h2 class="m-vista-t">Mi cartera</h2>`;
+    const botones = `<div class="m-acciones m-acciones-2"><button class="m-btn" data-accion="autopegar">Pegar compra del iPhone</button></div>${cuadroPegar()}`;
     if (!val.filas.length) {
-      h += `<p class="m-dim">Todavía no hay posiciones. Registra tu primera compra más abajo.</p>`;
-      return `<section class="m-card">${h}</section>`;
-    }
-    const coste = val.filas.reduce((s, f) => s + f.coste, 0);
-    const valorV = val.filas.filter((f) => f.valor != null);
-    const valor = valorV.reduce((s, f) => s + f.valor, 0), costeV = valorV.reduce((s, f) => s + f.coste, 0);
-    h += `<div class="m-resumen"><div><span class="m-et">Valor</span><span class="num">${usd(valor)}</span></div>
-          <div><span class="m-et">Coste</span><span class="num">${usd(costeV)}</span></div>
-          <div><span class="m-et">Resultado</span><span class="num ${valor - costeV >= 0 ? "m-pos" : "m-neg"}">${signo(valor - costeV)} $ (${signo(costeV > 0 ? (valor / costeV - 1) * 100 : null, 1)} %)</span></div></div>`;
-    calc.errores.forEach((e) => (h += `<div class="m-aviso">⚠️ ${esc(e)}</div>`));
-    const porPaq = M.resumenPorPaquete(val.filas);
-    if (Object.keys(porPaq).length > 1 || (Object.keys(porPaq).length === 1 && !porPaq.sin)) {
-      h += `<table class="m-tabla"><tr><th>Por paquete</th><th>Valor</th><th>Coste</th><th>Resultado</th></tr>${[...ordenPaqs(), ...PAQS_RETIRADOS.filter((k) => !ordenPaqs().includes(k)), "sin"].filter((k) => porPaq[k]).map((k) => {
-        const o = porPaq[k], r = o.coste > 0 ? o.valor / o.coste - 1 : null;
-        return `<tr><td>${k === "sin" ? "Sin paquete" : esc(nombrePaq(k))}</td><td class="num">${usd(o.valor, 0)}</td><td class="num">${usd(o.coste, 0)}</td><td class="num"><span class="${(r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${r != null ? signo(r * 100, 1) + " %" : "—"}</span></td></tr>`;
-      }).join("")}</table>`;
-    }
-    val.filas.forEach((f) => {
-      const r = f.revision;
-      const abierta = abiertos.has("p:" + f.ticker);
-      const clase = { rota: "m-mal", revisar: "m-warn", info: "", ok: "m-bien" }[r.nivel];
-      const etiqueta = { rota: "Tesis rota", revisar: "Revisar", info: "Info", ok: "En orden" }[r.nivel];
-      const pos = calc.posiciones[f.ticker];
-      let imp = "";
-      if (f.precio != null) {
-        const s = M.impuestoSiVende(pos, pos.acciones, f.precio, cfg.impuesto);
-        const avisos = M.avisosVentaConPerdida(f.ticker, ops, M.hoyISO(), s.resultado < 0);
-        imp = `<p><strong>Si vendieras todo ahora:</strong> resultado ≈ ${signo(s.resultado)} $, impuesto estimado ≈ ${usd(s.impuesto)} (al ${pct(cfg.impuesto)}; aproximación, no asesoramiento fiscal).</p>` +
-              avisos.map((a) => `<p class="m-aviso">⚠️ ${esc(a)}</p>`).join("");
+      h += `<div class="m-vacio"><p><strong>Aún no hay nada apuntado.</strong></p>
+        <p>Después de comprar en Trading 212, el iPhone deja la compra copiada: pulsa «Pegar compra del iPhone» y se guarda aquí.</p></div>${botones}`;
+    } else {
+      const valorV = val.filas.filter((f) => f.valor != null);
+      const valor = valorV.reduce((s, f) => s + f.valor, 0), costeV = valorV.reduce((s, f) => s + f.coste, 0);
+      h += `<div class="m-resumen"><div><span class="m-et">Valor</span><span class="num">${usd(valor, 0)}</span></div>
+            <div><span class="m-et">Has puesto</span><span class="num">${usd(costeV, 0)}</span></div>
+            <div><span class="m-et">Resultado</span><span class="num ${valor - costeV >= 0 ? "m-pos" : "m-neg"}">${signo(costeV > 0 ? (valor / costeV - 1) * 100 : null, 1)} %</span></div></div>`;
+      const mk = ops.length && informe ? M.marcador(ops, informe.empresas, informe.spy, informe.datos_a) : null;
+      if (mk) {
+        h += `<p class="${mk.diferencia >= 0 ? "m-pos" : "m-neg"} m-marcador"><strong>${mk.diferencia >= 0 ? "Vas por delante" : "Vas por detrás"} del S&amp;P 500 en ${usd(Math.abs(mk.diferencia), 0)}</strong>
+          <span class="m-dim">${mk.anualizable ? "" : " · llevas menos de 6 meses: aún es ruido"}</span></p>`;
       }
-      const ep = (informe && informe.empresas && informe.empresas[f.ticker]) || {};
-      const cvp = cambioDe(ep.va, ep.v, ep.vc);
-      h += `<article class="m-posicion ${abierta ? "abierta" : ""} ${cvp ? "cambio-" + cvp.tipo : ""}">
-        <div class="m-cab">
-          <div><div class="m-tk">${esc(f.ticker)} ${chip(etiqueta, clase)}${f.paq ? " " + chip(nombrePaq(f.paq)) : ""}</div><div class="m-nombre">${esc(f.nombre)}</div>${etiquetaCambio(cvp)}</div>
-          <div class="m-precio num">${f.valor != null ? usd(f.valor, 0) : "—"}<small class="${(f.pl ?? 0) >= 0 ? "m-pos" : "m-neg"}">${f.plPct != null ? signo(f.plPct * 100, 1) + " %" : "sin precio"}</small></div>
-        </div>
-        <div class="m-dim m-linea">${num(f.acciones, 4)} acc. · coste medio ${num(f.costeMedio)} · ${f.peso != null ? pct(f.peso) + " de la cartera" : ""} · desde ${esc(fecha(f.desde))}</div>
-        <div class="m-acciones">
-          <button class="m-btn" data-accion="detallepos" data-t="${esc(f.ticker)}">${abierta ? "Ocultar" : "Ver detalle"}</button>
-          <button class="m-btn" data-accion="vender" data-t="${esc(f.ticker)}" data-p="${f.precio ?? ""}" data-a="${f.acciones}">Registrar venta</button>
-        </div>
-        <div class="m-detalle">${r.motivos.map((x) => `<p>${esc(x)}</p>`).join("") || '<p class="m-dim">Sin nada que señalar.</p>'}${imp}</div>
-      </article>`;
-    });
-    return `<section class="m-card">${h}</section>`;
+      if (a.ultima) h += `<p class="m-dim">Última compra guardada: ${esc(nombreMes(a.ultima.mes))}, ${a.ultima.n} empresas, el ${esc(diaCorto(a.ultima.fecha))}.</p>`;
+      calc.errores.forEach((e) => (h += `<div class="m-aviso">${esc(e)}</div>`));
+      h += "<!--por-seccion-->" + botones;
+      const NIVEL = { rota: 0, revisar: 1, info: 2, ok: 3 };
+      const ordenadas = [...val.filas].sort((x, y) => (NIVEL[x.revision.nivel] - NIVEL[y.revision.nivel]) || ((y.valor || 0) - (x.valor || 0)));
+      const tarjeta = (f) => {
+        const r = f.revision;
+        const abierta = abiertos.has("p:" + f.ticker);
+        const clase = { rota: "m-mal", revisar: "m-warn", info: "", ok: "m-bien" }[r.nivel];
+        const etiqueta = { rota: "Tesis rota", revisar: "Revisar", info: "Info", ok: "En orden" }[r.nivel];
+        const pos = calc.posiciones[f.ticker];
+        let imp = "";
+        if (f.precio != null) {
+          const sv = M.impuestoSiVende(pos, pos.acciones, f.precio, cfg.impuesto);
+          const avisos = M.avisosVentaConPerdida(f.ticker, ops, M.hoyISO(), sv.resultado < 0);
+          imp = `<p><strong>Si vendieras todo ahora:</strong> resultado ≈ ${signo(sv.resultado)} $, impuesto estimado ≈ ${usd(sv.impuesto)} (al ${pct(cfg.impuesto)}; aproximación, no asesoramiento fiscal).</p>` +
+                avisos.map((x) => `<p class="m-aviso">${esc(x)}</p>`).join("");
+        }
+        const ep = (informe && informe.empresas && informe.empresas[f.ticker]) || {};
+        const cvp = cambioDe(ep.va, ep.v, ep.vc);
+        return `<article class="m-posicion ${abierta ? "abierta" : ""} ${cvp ? "cambio-" + cvp.tipo : ""}">
+          <button class="m-cab m-cab-btn" data-accion="detallepos" data-t="${esc(f.ticker)}" aria-expanded="${abierta}">
+            <span><span class="m-tk">${esc(f.ticker)} ${r.nivel !== "ok" ? chip(etiqueta, clase) : ""}</span><span class="m-nombre">${esc(f.nombre || "")}${f.paq ? " · " + esc(NOMBRE_CORTO[f.paq] || nombrePaq(f.paq)) : ""}</span>${etiquetaCambio(cvp)}</span>
+            <span class="m-precio num">${f.valor != null ? usd(f.valor, 0) : "—"}<small class="${(f.pl ?? 0) >= 0 ? "m-pos" : "m-neg"}">${f.plPct != null ? signo(f.plPct * 100, 1) + " %" : "sin precio"}</small></span>
+          </button>
+          <div class="m-detalle">
+            <p class="m-dim">${num(f.acciones, 4)} acciones, coste medio ${num(f.costeMedio)} $${f.peso != null ? `, ${pct(f.peso)} de la cartera` : ""}, desde el ${esc(fecha(f.desde))}.</p>
+            ${r.motivos.map((x) => `<p>${esc(x)}</p>`).join("")}${imp}
+            <div class="m-acciones"><button class="m-btn" data-accion="vender" data-t="${esc(f.ticker)}" data-p="${f.precio ?? ""}" data-a="${f.acciones}">Apuntar una venta</button></div>
+            <p class="m-dim">Solo la apunta aquí: Vigía nunca vende en Trading 212.</p>
+          </div>
+        </article>`;
+      };
+      const revisar = ordenadas.filter((f) => f.revision.nivel === "rota" || f.revision.nivel === "revisar");
+      if (revisar.length) h += `<h3 class="m-h3">Para revisar (${revisar.length})</h3>` + revisar.map(tarjeta).join("");
+      const resto = ordenadas.filter((f) => !revisar.includes(f));
+      if (resto.length) h += fila("car-empresas", revisar.length ? `El resto de empresas (${resto.length})` : `Empresas (${resto.length})`, "Valor y resultado de cada una", resto.map(tarjeta).join(""));
+      let porSeccion = "";
+      const porPaq = M.resumenPorPaquete(val.filas);
+      if (Object.keys(porPaq).length > 1 || (Object.keys(porPaq).length === 1 && !porPaq.sin)) {
+        porSeccion = `<table class="m-tabla m-tabla-sec"><tr><th></th><th>Valor</th><th>Puesto</th><th>Resultado</th></tr>${[...ordenPaqs(), ...PAQS_RETIRADOS.filter((k) => !ordenPaqs().includes(k)), "sin"].filter((k) => porPaq[k]).map((k) => {
+          const o = porPaq[k], r = o.coste > 0 ? o.valor / o.coste - 1 : null;
+          return `<tr><td>${k === "sin" ? "Sin sección" : esc(NOMBRE_CORTO[k] || nombrePaq(k))}</td><td class="num">${usd(o.valor, 0)}</td><td class="num">${usd(o.coste, 0)}</td><td class="num"><span class="${(r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${r != null ? signo(r * 100, 1) + " %" : "—"}</span></td></tr>`;
+        }).join("")}</table>`;
+      }
+      if (mk) {
+        h += fila("car-sp", "Frente al S&amp;P 500", "Tu mismo dinero, en las mismas fechas, en el índice", `<table class="m-tabla"><tr><th></th><th>Valor</th><th>Ganancia</th><th>Anual</th></tr>
+          <tr><td>Tu cartera</td><td class="num">${usd(mk.usuario.valor, 0)}</td><td class="num">${signo(mk.usuario.ganancia, 0)} $</td><td class="num">${mk.anualizable ? pct(mk.usuario.xirr, 1) : "—"}</td></tr>
+          <tr><td>S&amp;P 500</td><td class="num">${usd(mk.spy.valor, 0)}</td><td class="num">${signo(mk.spy.ganancia, 0)} $</td><td class="num">${mk.anualizable ? pct(mk.spy.xirr, 1) : "—"}</td></tr></table>
+          <p class="m-dim">Valorado a ${esc(fecha(informe.datos_a))}. Juzga a partir de 12-24 meses.</p>
+          ${mk.sinValorar.length ? `<div class="m-aviso">No tengo precio de ${esc(mk.sinValorar.join(", "))}: no cuentan en el valor y el marcador sale incompleto.</div>` : ""}
+          ${mk.spyFueraDeRango ? `<div class="m-aviso">Alguna operación es anterior al histórico del S&amp;P 500 guardado (unos 3 años): se usó el primer precio disponible.</div>` : ""}`);
+      }
+      h = h.replace("<!--por-seccion-->", porSeccion);
+    }
+    const ult = [...ops].sort((x, y) => y.fecha.localeCompare(x.fecha)).slice(0, 60);
+    if (ops.length) {
+      h += fila("car-ops", `Operaciones (${ops.length})`, "Todo lo apuntado, con la opción de borrar", `<ul class="m-ops">${ult.map((o) => `<li><span class="${o.tipo === "compra" ? "m-pos" : "m-neg"}">${o.tipo === "compra" ? "Compra" : "Venta"}</span>
+        <strong>${esc(o.ticker)}</strong> ${num(o.acciones, 4)} × ${num(o.precio)} $ · ${esc(fecha(o.fecha))}
+        <button class="m-link" data-accion="borrar" data-id="${esc(o.id)}">borrar</button></li>`).join("")}</ul>
+        ${ops.length > ult.length ? `<p class="m-dim">Se ven las ${ult.length} últimas.</p>` : ""}`);
+    }
+    h += fila("car-mano", "Añadir a mano", "Una compra o venta que no vino del iPhone", formularioOperacion());
+    h += fila("car-copia", "Copia de seguridad", "Dónde se guarda y cómo no perderla", `
+      <p>Tu cartera se guarda <strong>solo en este iPhone</strong>, dentro de Vigía: no va a ningún servidor. Si abres Vigía desde el icono de la pantalla de inicio y desde Safari, son dos sitios distintos: usa siempre el mismo.</p>
+      <p>Si borras los datos del navegador o cambias de móvil, se pierde. Exporta una copia de vez en cuando (a Notas, al correo o a la nube). Importar suma lo nuevo sin duplicar.</p>
+      <div class="m-acciones">
+        <button class="m-btn" data-accion="exportar">Exportar copia (.json)</button>
+        <label class="m-btn m-fichero">Importar copia<input id="m-importar" type="file" accept=".json,application/json" hidden></label>
+      </div>
+      ${almacenamientoOk ? "" : '<div class="m-aviso">Este navegador no deja guardar datos (¿modo privado?). Lo que apuntes se perderá al cerrar: exporta la copia.</div>'}`);
+    return h;
   }
 
-  function seccionMarcador() {
-    if (!ops.length || !informe) return "";
-    const mk = M.marcador(ops, informe.empresas, informe.spy, informe.datos_a);
-    if (!mk) return "";
-    const adelante = mk.diferencia >= 0;
-    let h = `<h2>Marcador frente al S&amp;P 500</h2>
-      <p class="m-dim">Tus mismos flujos de dinero, en las mismas fechas, puestos en el S&amp;P 500 (SPY). Valorado a ${esc(fecha(informe.datos_a))}.</p>
-      <table class="m-tabla"><tr><th></th><th>Valor</th><th>Ganancia</th><th>Anual</th></tr>
-      <tr><td>Tu cartera</td><td class="num">${usd(mk.usuario.valor, 0)}</td><td class="num">${signo(mk.usuario.ganancia, 0)} $</td><td class="num">${mk.anualizable ? pct(mk.usuario.xirr, 1) : "—"}</td></tr>
-      <tr><td>S&amp;P 500</td><td class="num">${usd(mk.spy.valor, 0)}</td><td class="num">${signo(mk.spy.ganancia, 0)} $</td><td class="num">${mk.anualizable ? pct(mk.spy.xirr, 1) : "—"}</td></tr></table>
-      <p class="${adelante ? "m-pos" : "m-neg"}"><strong>${adelante ? "Vas por delante" : "Vas por detrás"} del S&amp;P 500 en ${usd(Math.abs(mk.diferencia), 0)}.</strong></p>`;
-    if (!mk.anualizable) h += `<p class="m-nota">Llevas menos de 6 meses: la rentabilidad anual aún no significa nada y la diferencia es ruido. Juzga a partir de 12-24 meses.</p>`;
-    if (mk.sinValorar.length) h += `<div class="m-aviso">⚠️ No tengo precio de ${esc(mk.sinValorar.join(", "))} (no están en tu lista del Vigía): no cuentan en el valor y el marcador sale incompleto.</div>`;
-    if (mk.spyFueraDeRango) h += `<div class="m-aviso">⚠️ Alguna operación es anterior al histórico del S&amp;P 500 guardado (unos 3 años): se usó el primer precio disponible.</div>`;
-    return `<section class="m-card">${h}</section>`;
-  }
-
-  function seccionRegistro() {
+  function formularioOperacion() {
     const p = prefill || {};
     const tickers = informe ? Object.keys(informe.empresas).sort() : [];
-    let h = `<h2>Registrar operación</h2>
-      <p class="m-dim">Se guarda solo en este dispositivo. Anota lo que hayas hecho de verdad en tu bróker.</p>
-      <form id="m-form" class="m-form" autocomplete="off">
+    return `<form id="m-form" class="m-form" autocomplete="off">
         <div class="m-fila2">
           <label>Tipo<select name="tipo"><option value="compra" ${p.tipo !== "venta" ? "selected" : ""}>Compra</option><option value="venta" ${p.tipo === "venta" ? "selected" : ""}>Venta</option></select></label>
           <label>Ticker<input name="ticker" list="m-tickers" required value="${esc(p.ticker || "")}" autocapitalize="characters"></label>
@@ -886,29 +954,15 @@
           <label>Comisión total ($)<input name="comision" type="text" inputmode="decimal" placeholder="0"></label>
           <label>Fecha<input name="fecha" type="date" required value="${esc(p.fecha || M.hoyISO())}"></label>
         </div>
-        <label>Paquete (opcional, para ver tu resultado por horizonte)
+        <label>Sección (opcional)
           <select name="paq"><option value="">—</option>${[...ordenPaqs(), ...PAQS_RETIRADOS.filter((k) => p.paq === k && !ordenPaqs().includes(k))].map((k) => `<option value="${k}" ${p.paq === k ? "selected" : ""}>${esc(nombrePaq(k))}</option>`).join("")}</select></label>
         <div id="m-form-msg"></div>
-        <button class="m-btn m-btn-ppal" type="submit">Guardar operación</button>
+        <button class="m-btn m-btn-ppal" type="submit">Guardar</button>
       </form>`;
-    const ult = [...ops].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 40);
-    h += `<h3>Operaciones (${ops.length})</h3>`;
-    h += ult.length ? `<ul class="m-ops">${ult.map((o) => `<li><span class="${o.tipo === "compra" ? "m-pos" : "m-neg"}">${o.tipo === "compra" ? "Compra" : "Venta"}</span>
-        <strong>${esc(o.ticker)}</strong> ${num(o.acciones, 4)} × ${num(o.precio)} · ${esc(fecha(o.fecha))}${o.paq ? " · " + esc(nombrePaq(o.paq)) : ""}
-        <button class="m-link" data-accion="borrar" data-id="${esc(o.id)}">borrar</button></li>`).join("")}</ul>` : `<p class="m-dim">Aún no hay operaciones.</p>`;
-    h += `<div class="m-acciones">
-        <button class="m-btn" data-accion="exportar">Exportar copia (.json)</button>
-        <label class="m-btn m-fichero">Importar copia<input id="m-importar" type="file" accept=".json,application/json" hidden></label>
-      </div>
-      ${almacenamientoOk ? "" : '<div class="m-aviso">⚠️ Este navegador no deja guardar datos (¿modo privado?). Lo que registres se perderá al cerrar: exporta la copia.</div>'}
-      <p class="m-nota">Si borras los datos del navegador, o cambias de móvil, se pierden las operaciones: exporta una copia de vez en cuando y guárdala (nota, correo, nube). Importar suma las operaciones nuevas sin duplicar las que ya tienes.</p>
-      <label class="m-campo m-pequeno">Tipo impositivo para las estimaciones (%)<input id="m-imp" type="text" inputmode="decimal" value="${esc(String(cfg.impuesto * 100).replace(".", ","))}"></label>`;
-    return `<section class="m-card" id="m-registro">${h}</section>`;
   }
 
   function seccionNotas() {
-    return `<section class="m-card m-notas"><h2>Cómo funciona esto (y cuánto fiarse)</h2>
-      <ul>
+    return `<div class="m-notas"><ul>
         <li><strong>Qué hay:</strong> tres secciones, por tamaño de empresa (no por años: todo es para largo plazo). <em>Pequeñas</em> (300 a 5.000 M$): las que cumplen las reglas de Peter Lynch («One Up on Wall Street») y además el cribado de calidad del bot. <em>Grandes</em> (más de 5.000 M$): las 15 con mejor nota del cribado de calidad. Y <em>Dividendos</em>: small caps que pagan dividendo sin recortarlo.</li>
         <li><strong>Las reglas de Lynch:</strong> beneficio por acción que crece (20–50 %/año las «rápidas»; 10–20 % las «sólidas» grandes) sin años de pérdidas; PEG ≤ 1 (PER dividido entre el crecimiento: no pagar más de lo que crece; 0,5 es una ganga); deuda/patrimonio ≤ 80 %; inventario que no crece más que las ventas. Lo que Lynch hacía además (hablar con la empresa, conocer el producto, compras de directivos) no está en los números: mira qué hace cada empresa antes de comprar.</li>
         <li><strong>El cribado de calidad:</strong> rentabilidad sobre el capital ≥ 8 %, caja libre positiva, ingresos que no caen, deuda e intereses bajo control, sin diluir al accionista y un PER no disparatado; con todo eso, una nota de 0 a 100.</li>
@@ -919,34 +973,59 @@
         <li><strong>Autocorrección:</strong> cada mes se repite la prueba histórica con los datos al día y, si el filtro de una sección deja de batir a su índice, se cambia o se pone en pausa. Con el tiempo, además, los resultados reales pueden pausar una sección o dejar fuera del reparto a las VIGILAR, pero solo con 1-2 años de datos y una diferencia clara. Todo queda a la vista en la tarjeta «Autocorrección».</li>
         <li>Los análisis de tesis del bot y los chequeos solo pueden quitar o avisar sobre una candidata, nunca añadirla. Las marcadas «sin IA aún» solo han pasado los números.</li>
         <li>Información automática; no es asesoramiento financiero ni fiscal.</li>
-      </ul></section>`;
+      </ul></div>`;
+  }
+
+  function vistaMas() {
+    let h = `<h2 class="m-vista-t">Más</h2>`;
+    h += fila("mas-iphone", "Preparar el iPhone", "Scriptable, la clave de Trading 212 y los avisos", bloqueIphone());
+    if (informe) {
+      h += fila("mas-compra", "Cómo funciona la compra", "Cuándo, euros y dólares, reparto y seguridad", bloqueComoCompra());
+      h += fila("mas-seg", "¿Funcionan las secciones?", "Lo que rinde lo elegido cada mes frente a su índice", seccionSeguimiento());
+      h += fila("mas-ac", "Autocorrección", "Cómo se ajusta sola, con reglas fijadas de antemano", seccionAutocorreccion());
+    }
+    h += fila("mas-notas", "Cómo elige las empresas", "Las reglas y cuánto fiarse", seccionNotas());
+    h += fila("mas-ajustes", "Ajustes", "Tipo impositivo de las estimaciones de venta", `<label class="m-campo m-pequeno">Tipo impositivo (%)<input id="m-imp" type="text" inputmode="decimal" value="${esc(String(cfg.impuesto * 100).replace(".", ","))}"></label>`);
+    h += `<div class="m-acciones"><button class="m-btn" data-accion="ir" data-vista="fichas">Todas las fichas del bot</button></div>`;
+    return h;
+  }
+
+  /** Mensaje arriba de la pantalla: se queda hasta cerrarlo o cambiar de pestaña. */
+  function avisar(txt, tipo = "info", ir = "") {
+    aviso = txt; avisoTipo = tipo; avisoIr = ir;
+    pintar(); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function banner() {
+    if (!aviso) return "";
+    const ir = avisoIr && avisoIr !== vista ? `<button class="m-btn m-btn-mini" data-accion="ir" data-vista="${esc(avisoIr)}">${avisoIr === "cartera" ? "Ver mi cartera" : "Ver"}</button>` : "";
+    return `<div class="m-banner m-banner-${esc(avisoTipo)}" role="status">
+      <p>${avisoTipo === "ok" ? "✓ " : ""}${esc(aviso)}</p>${ir}
+      <button class="m-cerrar" data-accion="cerraraviso" aria-label="Cerrar el mensaje">×</button></div>`;
   }
 
   // ───────────── pintado ─────────────
   function pintar() {
     if (!$m || $m.hidden) return;
     let h = "";
-    if (estadoCarga === "cargando" || estadoCarga === "idle") h = `<div class="carga">Cargando el informe del mes…</div>`;
-    else if (estadoCarga === "sinTabla") h = `<section class="m-card"><h2>Falta un paso</h2><p>Todavía no existe la tabla del módulo mensual en Supabase. Aplica la migración <code>db/006_mensual.sql</code> (Supabase → SQL Editor → pegar → Run) y vuelve a abrir esta pestaña.</p></section>`;
-    else if (estadoCarga === "vacio") h = `<section class="m-card"><h2>Aún no hay informe</h2><p>Lanza el workflow <strong>Recomendador mensual</strong> (GitHub → Actions → Run workflow). Tarda unos minutos y aquí aparecerán las candidatas del mes.</p></section>`;
+    const hayDatos = estadoCarga === "ok";
+    if (vista === "mas") h = vistaMas();
+    else if (vista === "cartera" && (hayDatos || estadoCarga === "vacio" || estadoCarga === "sinTabla")) h = vistaCartera();
+    else if (estadoCarga === "cargando" || estadoCarga === "idle") h = `<div class="carga">Cargando el informe del mes…</div>`;
+    else if (estadoCarga === "sinTabla") h = `<section class="m-card"><h2>Falta un paso</h2><p>Todavía no existe la tabla del módulo mensual en Supabase. Aplica la migración <code>db/006_mensual.sql</code> (Supabase → SQL Editor → pegar → Run) y vuelve a abrir Vigía.</p></section>`;
+    else if (estadoCarga === "vacio") h = `<section class="m-card"><h2>Aún no hay informe</h2><p>Lanza el workflow <strong>Recomendador mensual</strong> (GitHub → Actions → Run workflow). Tarda unos minutos.</p></section>`;
     else if (estadoCarga === "error") h = `<div class="error">No se pudo cargar el informe.<br>${esc(mensajeError)}</div>`;
-    else h = (aviso ? `<div class="m-aviso">${esc(aviso)}</div>` : "") + seccionAuto() + seccionPaquetes() + seccionCartera() + seccionMarcador() + seccionSeguimiento() + seccionAutocorreccion();
-    if (estadoCarga === "ok" || estadoCarga === "vacio" || estadoCarga === "sinTabla") h += seccionRegistro();
-    h += seccionNotas();
+    else if (vista === "empresas") h = vistaEmpresas();
+    else h = vistaMes();
     const y = window.scrollY;
-    const foco = document.activeElement && document.activeElement.id;
-    $m.innerHTML = h;
+    $m.innerHTML = banner() + h;
     window.scrollTo(0, y);
-    if (foco === "m-importe") { const i = document.getElementById("m-importe"); if (i) { i.focus(); const l = i.value.length; i.setSelectionRange(l, l); } }
-    prefill = null; aviso = "";
+    prefill = null;
     enlazar();
     const $est = document.getElementById("estado");
-    if ($est && modoActual() === "mensual") $est.textContent = informe ? "informe " + informe.mes : "mensual";
+    if ($est && vista !== "fichas") $est.textContent = "";
   }
 
   function enlazar() {
-    const imp = document.getElementById("m-importe");
-    if (imp) imp.addEventListener("input", (e) => { cfg.importe = e.target.value; guardar(CLAVE_CFG, cfg); pintar(); });
     const tipoImp = document.getElementById("m-imp");
     if (tipoImp) tipoImp.addEventListener("change", (e) => {
       const v = parseFloat(String(e.target.value).replace(",", "."));
@@ -958,57 +1037,32 @@
     if (fic) fic.addEventListener("change", onImportar);
     $m.querySelectorAll("[data-accion]").forEach((b) => b.addEventListener("click", onAccion));
     enlazarAuto();
-    const div = document.getElementById("m-t212-div");
-    if (div) div.addEventListener("change", (e) => { cfg.t212Div = e.target.value; guardar(CLAVE_CFG, cfg); pintar(); });
     $m.querySelectorAll("details[data-k]").forEach((d) => d.addEventListener("toggle", () => (d.open ? abiertos.add(d.dataset.k) : abiertos.delete(d.dataset.k))));
   }
 
-  /** Apunta en la cartera las compras de la tarta (al precio del informe), tras confirmar. */
-  function apuntarTarta() {
-    const paqs = paquetesDe(informe), sel = cfg.paquete, P = paqs[sel];
-    if (!P) return;
-    const importe = parseFloat(String(cfg.importe).replace(",", "."));
-    if (!(importe > 0)) return;
-    const cands = P.candidatas || [];
-    const { valorPos } = valoresPos();
-    const reparto = M.repartir(importe, cands.map((c) => c.ticker), valorPos, informe.parametros.tope_posicion);
-    const T = tartaDe(sel, P, cands, reparto, true);
-    const precios = {};
-    cands.forEach((c) => (precios[c.ticker] = c.precio));
-    const nuevas = M.comprasDeTarta(T.pesos, T.total, precios, M.hoyISO(), sel).map((o) => M.normalizarOperacion(o).op).filter(Boolean);
-    if (!nuevas.length) return;
-    const txt = nuevas.map((o) => `${o.ticker}: ${num(o.acciones, 4)} acc. × ${num(o.precio)} $`).join("\n");
-    if (!window.confirm(`Se apuntarán ${nuevas.length} compras por ${usd(T.total)} en total, al precio del informe (${fecha(informe.datos_a)}):\n\n${txt}\n\nEl precio real en Trading 212 será algo distinto. Apúntalas solo cuando hayas metido el dinero en la tarta. ¿Seguir?`)) return;
-    ops = [...ops, ...nuevas]; guardar(CLAVE_OPS, ops);
-    aviso = `Apuntadas ${nuevas.length} compras de la tarta (${nuevas.map((o) => o.ticker).join(", ")}). Si alguna se ejecutó a otro precio, bórrala abajo y apúntala a mano.`;
-    pintar();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  /** Abre un desplegable de la pantalla y lo lleva a la vista. */
+  function abrirYMostrar(k) {
+    abiertos.add(k); pintar();
+    const d = $m.querySelector(`details[data-k="${k}"]`);
+    if (d) d.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function onAccion(e) {
     const b = e.currentTarget, a = b.dataset.accion, t = b.dataset.t;
-    if (a === "paquete") {
-      cfg.paquete = b.dataset.paq; guardar(CLAVE_CFG, cfg); pintar();
-      return;
-    }
-    if (a === "t212fuera") {
-      const s = new Set(cfg.t212Fuera || []);
-      b.checked ? s.delete(t) : s.add(t);
-      cfg.t212Fuera = [...s]; guardar(CLAVE_CFG, cfg); pintar();
-      return;
-    }
-    if (a === "t212apuntar") { apuntarTarta(); return; }
+    if (a === "paquete") { cfg.paquete = b.dataset.paq; guardar(CLAVE_CFG, cfg); pintar(); return; }
+    if (a === "ir") { activarVista(b.dataset.vista, b.dataset.abrir); return; }
+    if (a === "abrir") { abrirYMostrar(b.dataset.abrir); return; }
+    if (a === "cerraraviso") { aviso = ""; pintar(); return; }
     if (a && a.startsWith("auto")) { onAccionAuto(a, b); return; }
     if (a === "detalle" || a === "detallepos") {
       const k = b.dataset.k || ((a === "detalle" ? "c:" : "p:") + t);
       abiertos.has(k) ? abiertos.delete(k) : abiertos.add(k);
       const card = b.closest("article"); card.classList.toggle("abierta", abiertos.has(k));
-      b.textContent = abiertos.has(k) ? (a === "detalle" ? "Ocultar detalle" : "Ocultar") : "Ver detalle";
-    } else if (a === "registrar" || a === "vender") {
-      prefill = { tipo: a === "vender" ? "venta" : "compra", ticker: t, precio: b.dataset.p, acciones: b.dataset.a,
-                  paq: a === "registrar" ? b.dataset.paq : "" };
-      pintar();
-      document.getElementById("m-registro").scrollIntoView({ behavior: "smooth", block: "start" });
+      b.setAttribute("aria-expanded", String(abiertos.has(k)));
+    } else if (a === "vender") {
+      prefill = { tipo: "venta", ticker: t, precio: b.dataset.p, acciones: b.dataset.a, paq: "" };
+      abiertos.add("car-mano"); pintar();
+      const f = document.getElementById("m-form"); if (f) f.scrollIntoView({ behavior: "smooth", block: "start" });
     } else if (a === "borrar") {
       const o = ops.find((x) => x.id === b.dataset.id);
       if (o && window.confirm(`¿Borrar ${o.tipo} de ${o.ticker} del ${o.fecha}?`)) {
@@ -1033,14 +1087,13 @@
       paq: f.get("paq"),
     });
     const msg = document.getElementById("m-form-msg");
-    if (r.error) { msg.innerHTML = `<div class="m-aviso">⚠️ ${esc(r.error)}</div>`; return; }
+    if (r.error) { msg.innerHTML = `<div class="m-aviso">${esc(r.error)}</div>`; return; }
     const prueba = M.calcular([...ops, r.op]);
     if (prueba.errores.length && !window.confirm(prueba.errores.join("\n") + "\n\n¿Guardar de todas formas?")) return;
     const avisos = r.op.tipo === "compra" ? M.avisosDosMeses(r.op.ticker, ops, r.op.fecha) : [];
     ops = [...ops, r.op]; guardar(CLAVE_OPS, ops);
-    aviso = `Operación guardada: ${r.op.tipo} de ${r.op.ticker}.` + (avisos.length ? " " + avisos.join(" ") : "");
-    pintar();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    abiertos.delete("car-mano");
+    avisar(`Guardada en tu cartera: ${r.op.tipo} de ${r.op.ticker}.` + (avisos.length ? " " + avisos.join(" ") : ""), "ok");
   }
 
   async function onImportar(e) {
@@ -1058,31 +1111,44 @@
         if (!ids.has(r.op.id)) { ops.push(r.op); ids.add(r.op.id); nuevas++; }
       });
       guardar(CLAVE_OPS, ops);
-      aviso = `Importadas ${nuevas} operación(es) nuevas` + (malas ? `; ${malas} descartadas por datos no válidos.` : ".");
-    } catch (err) { aviso = "No se pudo importar: " + ((err && err.message) || err); }
-    pintar();
+      avisar(`Importadas ${nuevas} operación(es) nuevas` + (malas ? `; ${malas} descartadas por datos no válidos.` : "."), "ok");
+    } catch (err) { avisar("No se pudo importar: " + ((err && err.message) || err), "mal"); }
   }
 
-  // ───────────── cambio de vista ─────────────
-  function modoActual() { return $m && !$m.hidden ? "mensual" : "cartera"; }
+  // ───────────── pestañas: Este mes · Empresas (las del mes | todas las fichas) · Cartera · Más ─────────────
+  const VISTAS = ["mes", "empresas", "fichas", "cartera", "mas"];
+  const DE_HASH = { mensual: "mes", mes: "mes", empresas: "empresas", fichas: "fichas", cartera: "cartera", mas: "mas" };
 
-  function activarModo(modo) {
-    const esMensual = modo === "mensual";
-    document.querySelectorAll(".modo").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.modo === modo)));
-    document.getElementById("lista").hidden = esMensual;
-    document.getElementById("barra-cartera").hidden = esMensual;
-    $m.hidden = !esMensual;
-    if (esMensual) {
-      if (estadoCarga === "idle" || estadoCarga === "error") cargarInforme(); else pintar();
-    } else {
+  function activarVista(v, abrir) {
+    if (!VISTAS.includes(v)) v = "mes";
+    if (v !== vista) aviso = "";
+    vista = v;
+    if (abrir) abiertos.add(abrir);
+    const fichas = v === "fichas";
+    document.querySelectorAll(".nav-b").forEach((b) => {
+      if (b.dataset.vista === (fichas ? "empresas" : v)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    const sub = document.getElementById("sub-empresas");
+    if (sub) {
+      sub.hidden = !(v === "empresas" || fichas);
+      sub.querySelectorAll("[data-sub]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.sub === "fichas") === fichas)));
+    }
+    document.getElementById("lista").hidden = !fichas;
+    document.getElementById("barra-cartera").hidden = !fichas;
+    $m.hidden = fichas;
+    try { history.replaceState(null, "", "#" + v); } catch (e) { /* nada */ }
+    window.scrollTo(0, 0);
+    if (fichas) {
       const $est = document.getElementById("estado");
       if ($est && typeof datos !== "undefined") $est.textContent = `${datos.length} empresa${datos.length === 1 ? "" : "s"}`;
+      return;
     }
-    window.scrollTo(0, 0);
+    if (estadoCarga === "idle" || estadoCarga === "error") cargarInforme(); else pintar();
+    if (abrir) { const d = $m.querySelector(`details[data-k="${abrir}"]`); if (d) d.scrollIntoView({ block: "start" }); }
   }
 
   cargarLocal();
-  document.querySelectorAll(".modo").forEach((b) => b.addEventListener("click", () => activarModo(b.dataset.modo)));
-  // «Este mes» es la vista principal (la de la aportación mensual); «Fichas» (#fichas o #cartera) es la consulta.
-  activarModo(location.hash === "#fichas" || location.hash === "#cartera" ? "cartera" : "mensual");
+  document.querySelectorAll(".nav-b").forEach((b) => b.addEventListener("click", () => activarVista(b.dataset.vista)));
+  document.querySelectorAll("#sub-empresas [data-sub]").forEach((b) => b.addEventListener("click", () => activarVista(b.dataset.sub === "fichas" ? "fichas" : "empresas")));
+  activarVista(DE_HASH[location.hash.replace("#", "")] || "mes");
 })();
