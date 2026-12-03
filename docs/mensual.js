@@ -531,8 +531,13 @@
     const t = String(texto || "").trim();
     const i = t.indexOf(PREFIJO_COMPRA);
     if (i < 0) return null;
-    let d;
-    try { d = deB64url(t.slice(i + PREFIJO_COMPRA.length).split(/\s/)[0]); } catch (e) { return null; }
+    // El iPhone puede partir el texto en líneas (o colarse espacios al pegar): se juntan los trozos
+    // y, si detrás viene otro texto, se van quitando trozos por el final hasta que se lee.
+    const trozos = ((/^[A-Za-z0-9_\-+/=\s]+/.exec(t.slice(i + PREFIJO_COMPRA.length)) || [""])[0]).split(/\s+/).filter(Boolean);
+    let d = null;
+    for (let n = trozos.length; n > 0 && !d; n--) {
+      try { d = deB64url(trozos.slice(0, n).join("")); } catch (e) { d = null; }
+    }
     if (!d || typeof d.id !== "string" || !/^\d{4}-\d{2}$/.test(d.mes || "") || !Array.isArray(d.compras)) return null;
     const compras = d.compras.filter((c) => c && typeof c.t === "string" && Number(c.q) > 0 && Number(c.p) > 0 && typeof c.s === "string");
     return { id: d.id, mes: d.mes, entorno: d.entorno === "demo" ? "demo" : "live", fecha: /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || "") ? d.fecha : null, compras };

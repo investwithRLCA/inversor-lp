@@ -592,7 +592,13 @@
 
   function apuntarCompraIphone(texto) {
     const c = M.leerCompraIphone(texto);
-    if (!c) { aviso = "No reconozco eso como una compra del iPhone (debe empezar por «VIGIA-COMPRA1:»)."; pintar(); return; }
+    if (!c) {
+      const t = String(texto || "").trim();
+      aviso = !t ? "No hay nada pegado. En el iPhone: Scriptable → «Vigia Compra» → «Copiar la última compra para Vigía», y vuelve a pegar."
+        : !t.includes("VIGIA-COMPRA1:") ? `Eso no es una compra del iPhone: empieza por «${t.slice(0, 24)}…» (${t.length} caracteres). En el iPhone: Scriptable → «Vigia Compra» → «Copiar la última compra para Vigía», y vuelve a pegar.`
+        : `La compra copiada está incompleta o dañada (${t.length} caracteres). Vuelve a copiarla en Scriptable («Copiar la última compra para Vigía») y pégala otra vez. Si sigue igual, haz una captura de este mensaje.`;
+      pintar(); window.scrollTo({ top: 0, behavior: "smooth" }); return;
+    }
     const a = autoCfg();
     if (c.entorno === "demo") { aviso = `Era una compra de prueba (cuenta Practice, ${nombreMes(c.mes)}): no se apunta en tu cartera.`; pegarManual = false; pintar(); return; }
     if (a.apuntadas.includes(c.id)) { aviso = `La compra de ${nombreMes(c.mes)} ya estaba apuntada.`; pegarManual = false; pintar(); return; }
