@@ -5,7 +5,7 @@
  "prueba": false,
  "datos_a": "2026-12-01",
  "generado": "2026-12-01T16:36:13+00:00",
- "precios_de": "2026-12-24 18:07 UTC (34 de 34 en vivo)",
+ "precios_de": "2026-12-24 19:07 UTC (34 de 34 en vivo)",
  "eurusd": 1.0695,
  "margen": 0.98,
  "decimales": 3,
@@ -201,5 +201,5 @@
    "quitadas_no_en_trading212": []
   }
  },
- "actualizado": "2026-12-24T18:07:35+00:00"
+ "actualizado": "2026-12-24T19:07:26+00:00"
 }
