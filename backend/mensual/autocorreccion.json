@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "actualizado": "2026-11-24",
+  "actualizado": "2026-12-24",
   "grupos": {
     "pequenas": {
       "variante": "lynch_cribado",
       "activo": true,
       "motivo": "sigue aprobando",
-      "ex12": 0.06294103998899735,
-      "ex24": 0.14769442160204377,
+      "ex12": 0.05388707979680691,
+      "ex24": 0.1341010253560882,
       "aprueban": [
         "lynch",
         "lynch_cribado"
@@ -17,8 +17,8 @@
       "variante": "calidad",
       "activo": true,
       "motivo": "sigue aprobando",
-      "ex12": 0.024689506582203858,
-      "ex24": 0.06271763962305255,
+      "ex12": 0.019695255303969983,
+      "ex24": 0.0515466800472126,
       "aprueban": [
         "calidad"
       ]
