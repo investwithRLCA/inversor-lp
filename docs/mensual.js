@@ -527,24 +527,47 @@
   }
 
   const PREFIJO_COMPRA = "VIGIA-COMPRA1:";
+  const PREFIJO_COMPRAS = "VIGIA-COMPRAS1:";
 
   /** Lee lo que el iPhone copia tras comprar («VIGIA-COMPRA1:…») → {id, mes, entorno, compras}. */
-  function leerCompraIphone(texto) {
-    const t = String(texto || "").trim();
-    const i = t.indexOf(PREFIJO_COMPRA);
+  /** Lee el código que va detrás de un prefijo. El iPhone puede partir el texto en líneas (o colarse espacios
+   *  al pegar): se juntan los trozos y, si detrás viene otro texto, se van quitando trozos por el final. */
+  function leerCodigo(t, prefijo) {
+    const i = t.indexOf(prefijo);
     if (i < 0) return null;
-    // El iPhone puede partir el texto en líneas (o colarse espacios al pegar): se juntan los trozos
-    // y, si detrás viene otro texto, se van quitando trozos por el final hasta que se lee.
-    const trozos = ((/^[A-Za-z0-9_\-+/=\s]+/.exec(t.slice(i + PREFIJO_COMPRA.length)) || [""])[0]).split(/\s+/).filter(Boolean);
+    const trozos = ((/^[A-Za-z0-9_\-+/=\s]+/.exec(t.slice(i + prefijo.length)) || [""])[0]).split(/\s+/).filter(Boolean);
     let d = null;
     for (let n = trozos.length; n > 0 && !d; n--) {
       try { d = deB64url(trozos.slice(0, n).join("")); } catch (e) { d = null; }
     }
+    return d;
+  }
+
+  function validarCompra(d) {
     if (!d || typeof d.id !== "string" || !/^\d{4}-\d{2}$/.test(d.mes || "") || !Array.isArray(d.compras)) return null;
     const compras = d.compras.filter((c) => c && typeof c.t === "string" && Number(c.q) > 0 && Number(c.p) > 0 && typeof c.s === "string");
     const fx = Number(d.fx);
     return { id: d.id, mes: d.mes, entorno: d.entorno === "demo" ? "demo" : "live", fecha: /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || "") ? d.fecha : null, compras,
              fx: fx > 0.3 && fx < 5 ? fx : null };
+  }
+
+  /** Una compra copiada en el iPhone («VIGIA-COMPRA1:…»), o null. */
+  function leerCompraIphone(texto) {
+    const t = String(texto || "").trim();
+    if (t.includes(PREFIJO_COMPRAS)) return null;
+    return validarCompra(leerCodigo(t, PREFIJO_COMPRA));
+  }
+
+  /** Una o todas las compras copiadas en el iPhone («VIGIA-COMPRA1:…» o «VIGIA-COMPRAS1:…»), o null. */
+  function leerComprasIphone(texto) {
+    const t = String(texto || "").trim();
+    if (t.includes(PREFIJO_COMPRAS)) {
+      const d = leerCodigo(t, PREFIJO_COMPRAS);
+      const lista = d && Array.isArray(d.compras) ? d.compras.map(validarCompra).filter(Boolean) : [];
+      return lista.length ? lista : null;
+    }
+    const c = leerCompraIphone(t);
+    return c ? [c] : null;
   }
 
   /** Operaciones de la cartera a partir de la compra del iPhone. */
@@ -569,20 +592,36 @@
   /** El marcador frente al S&P 500, en euros. Mismos flujos en dólares que `marcador` (poner los mismos euros el
    *  mismo día en el S&P 500 compra los mismos dólares), valor de hoy pasado a euros al cambio de hoy, y lo que
    *  pusiste, al cambio de cada día. Así la ganancia y la rentabilidad anual incluyen lo que ha movido el dólar. */
-  function marcadorEnEuros(ops, empresas, spy, hoy, fxDefecto, fxHoy) {
+  function marcadorEnEuros(ops, empresas, spy, hoy, fxDefecto, fxHoy, dividendos) {
     const mk = marcador(ops, empresas, spy, hoy);
     if (!mk || !(fxHoy > 0)) return null;
     const opsE = opsEnEuros(ops, fxDefecto);
     if (opsE.length !== ops.length) return null;
-    const cf = opsE.map((o) => ({ fecha: o.fecha, v: o.tipo === "compra" ? -(o.acciones * o.precio + o.comision) : o.acciones * o.precio - o.comision }))
-      .sort((a, b) => a.fecha.localeCompare(b.fecha)).map((f) => ({ t: ms(f.fecha), v: f.v }));
-    const neto = -cf.reduce((s, f) => s + f.v, 0);
+    const flujos = opsE.map((o) => ({ fecha: o.fecha, v: o.tipo === "compra" ? -(o.acciones * o.precio + o.comision) : o.acciones * o.precio - o.comision }));
+    const neto = -flujos.reduce((s, f) => s + f.v, 0);
+    // Los dividendos que cobras (ya en euros) son dinero que te devuelve tu cartera: suman a tu lado.
+    const divs = (dividendos || []).filter((d) => d && d.eur > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || ""));
+    const cobrado = divs.reduce((s, d) => s + d.eur, 0);
+    const cf = flujos.sort((a, b) => a.fecha.localeCompare(b.fecha)).map((f) => ({ t: ms(f.fecha), v: f.v }));
+    const cfU = [...flujos, ...divs.map((d) => ({ fecha: d.fecha, v: d.eur }))].sort((a, b) => a.fecha.localeCompare(b.fecha)).map((f) => ({ t: ms(f.fecha), v: f.v }));
     const fin = hoy || mk.spyHasta;
     const vU = mk.usuario.valor / fxHoy, vS = mk.spy.valor / fxHoy;
-    return { ...mk, aportadoNeto: neto,
-             usuario: { valor: vU, ganancia: vU - neto, xirr: xirr([...cf, { t: ms(fin), v: vU }]) },
+    return { ...mk, aportadoNeto: neto, dividendos: cobrado,
+             usuario: { valor: vU + cobrado, ganancia: vU + cobrado - neto, xirr: xirr([...cfU, { t: ms(fin), v: vU }]) },
              spy: { valor: vS, ganancia: vS - neto, xirr: xirr([...cf, { t: ms(fin), v: vS }]) },
-             diferencia: vU - vS };
+             diferencia: vU + cobrado - vS };
+  }
+
+  /** Un dividendo cobrado: { id, fecha, ticker, eur } (en euros, lo que te llega a la cuenta), o { error }. */
+  function normalizarDividendo(d) {
+    if (!d || typeof d !== "object") return { error: "Dividendo vacío." };
+    const ticker = String(d.ticker || "").trim().toUpperCase();
+    const eur = Number(String(d.eur ?? "").replace(",", "."));
+    const fecha = String(d.fecha || "");
+    if (!/^[A-Z0-9.\-]{1,10}$/.test(ticker)) return { error: "Falta la empresa (su ticker, como en la lista)." };
+    if (!(eur > 0) || eur > 1e6) return { error: "El importe tiene que ser un número de euros mayor que 0." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "Falta la fecha." };
+    return { div: { id: String(d.id || "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), fecha, ticker, eur: Math.round(eur * 100) / 100 } };
   }
 
   const API = {
@@ -591,8 +630,8 @@
     normalizarOperacion, calcular, valorar, revisar, resumenPorPaquete, impuestoSiVende,
     avisosDosMeses, avisosVentaConPerdida, repartir, xirr, precioSpy, marcador,
     tickerT212, pesosTarta, cuerpoTarta, enlaceAtajoT212, comprasDeTarta,
-    MIN_ORDEN_EUR, MAX_IMPORTE_MES, PREFIJO_COMPRA, mesSiguiente, mesDe, importeDelMes, normalizarReparto, planCompra, aB64url, deB64url, leerCompraIphone, opsDeCompraIphone,
-    opsEnEuros, marcadorEnEuros,
+    MIN_ORDEN_EUR, MAX_IMPORTE_MES, PREFIJO_COMPRA, mesSiguiente, mesDe, importeDelMes, normalizarReparto, planCompra, aB64url, deB64url, leerCompraIphone, leerComprasIphone, opsDeCompraIphone,
+    opsEnEuros, marcadorEnEuros, normalizarDividendo,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.Mensual = API;

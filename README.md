@@ -344,29 +344,35 @@ seguimiento, autocorrección, reglas y ajustes). Lo detallado está siempre pleg
 
 Este repositorio es público, así que el informe, el Issue y los logs contienen **solo datos de
 empresas**. Tus compras, importes y posiciones se guardan únicamente en el `localStorage` de tu
-navegador (pestaña Cartera; «Copia de seguridad» para exportar/importar). Allí
+navegador (pestaña Cartera; «Copia de seguridad» para exportar/importar) y, las compras que hace el iPhone, también en
+tu iCloud Drive (copia de Scriptable). Allí
 mismo se calculan, sin enviar nada: el reparto de tu importe, el estado de cada posición (tesis
 rota, peso, revisión a los 24 meses), el impuesto estimado de vender (FIFO, aproximado), el aviso de
 la regla de los 2 meses y el marcador frente al S&P 500.
 
-### Tarta de Trading 212 (desde el iPhone)
+### Más visual, más fiable y sin cobertura (31-dic-2026)
 
-En cada sección de «Este mes», el bloque **«Crear esta tarta en Trading 212»** prepara una tarta
-(*pie*) con las empresas elegidas y sus porcentajes (el reparto de tu importe si lo has escrito,
-teniendo en cuenta los topes de tu cartera; si no, el orientativo). Se pueden desmarcar las que
-Trading 212 no tenga (se recuerda) y elegir qué hacer con los dividendos. **No compra nada**: crea la
-tarta y luego, en Trading 212, metes el dinero y ella lo reparte. Opcionalmente, «Apuntar estas
-compras en mi cartera» las registra de una vez al precio del informe.
-
-Cómo llega a Trading 212: su API no admite llamadas desde una página web y tu clave no debe salir
-del móvil, así que Vigía no habla con Trading 212. Abre un atajo de la app **Atajos** del iPhone
-(`Vigia T212`, se prepara una vez siguiendo los pasos del propio bloque) y le pasa la tarta; el
-atajo la envía a `POST /api/v0/equity/pies` con tu clave. La clave se crea en Trading 212 con
-permisos **solo de «Pies»** (no puede comprar, vender ni sacar dinero) y vive solo dentro del atajo:
-ni Vigía, ni GitHub, ni Supabase la ven. Ojo: Trading 212 marcó en 2025 las funciones de tartas de
-su API como «deprecated» (sin más mejoras); si algún día dejan de funcionar, el atajo enseñará el
-error. Lógica pura y probada en `docs/mensual.js` (`pesosTarta`, `cuerpoTarta`, `enlaceAtajoT212`,
-`comprasDeTarta`).
+- **Cartera en euros y al día:** lo puesto va al cambio euro/dólar de cada compra y lo que vale, a los precios de
+  cada hora (con la bolsa abierta) de `docs/compra/precios.json`, que el refresco horario de «Compra del mes» escribe
+  con todas las empresas que han salido en alguna lista, el S&P 500 (SPY), el cambio y, una vez al día, el mínimo y
+  el máximo de 52 semanas de cada una (Finnhub). Son datos públicos: la web valora tu cartera sin que nadie sepa qué
+  tienes.
+- **Gráficos:** en Cartera, tu cartera frente al mismo dinero en el S&P 500 y frente a lo que has puesto (la línea de
+  tu cartera se dibuja con un punto por día que abres Vigía, guardado solo en el iPhone) y una barra del reparto por
+  sección. En Empresas, una barra de dónde está cada precio entre su mínimo y su máximo del año.
+- **Dividendos cobrados:** se apuntan en Cartera (en €, como llegan a Trading 212) y cuentan en el resultado, por
+  sección y en el marcador.
+- **Copia de tus compras en iCloud (script v12):** cada compra con la cuenta real queda también en iCloud Drive
+  (Scriptable → `vigia-compras.json`). «Copiar todas las compras para Vigía» + «Pegar compra del iPhone» recupera la
+  cartera si se borra (o en un iPhone nuevo), sin repetir lo que ya está. Si abres Vigía en Safari y no desde el icono
+  de la pantalla de inicio, avisa: ahí iOS puede borrar lo guardado tras 7 días sin entrar.
+- **Sin cobertura y más ligera:** `docs/sw.js` guarda la página y lo último leído (se abre aunque no haya conexión).
+  Las vistas públicas de Supabase se leen con su API REST directamente (fuera la librería de Supabase) y el lector de
+  informes (marked) solo se descarga al abrir un «informe completo».
+- **Pruebas:** `node --test tests/` (reparto, euros, dividendos, lo que copia el iPhone) y el workflow «Pruebas», que
+  además comprueba que el script del iPhone lleva el mismo reparto que la web.
+- **Reloj de Supabase:** lanza también la vigilancia de precio (cada 2 h) y el refresco diario (`db/010`), y usa la
+  versión 2026-03-10 de la API de GitHub (`db/011`, que además cierra 4 funciones que la clave pública podía llamar).
 
 ### ¿Está en Trading 212? (último paso del análisis mensual)
 

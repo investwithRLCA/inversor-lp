@@ -236,6 +236,81 @@ def refrescar(lista: dict, vivos: dict[str, float], fx: float | None, precios_de
     return nueva, con_precio
 
 
+MAX_PRECIOS = 400               # empresas de listas anteriores cuyo precio se pone al día cada hora
+
+
+def tickers_de_listas(sal: Path) -> list[str]:
+    """Todas las empresas que han salido en alguna lista mensual (las de prueba no), de la más reciente a la
+    más antigua. Son públicas: así la web puede valorar tu cartera al día sin saber qué tienes."""
+    vistos: list[str] = []
+    for f in sorted(sal.glob("lista-*.json"), reverse=True):
+        if f.stem == "lista-prueba":
+            continue
+        try:
+            lista = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        for sec in (lista.get("secciones") or {}).values():
+            for o in sec.get("ordenes") or []:
+                t = str(o.get("empresa") or "").upper()
+                if t and t not in vistos:
+                    vistos.append(t)
+    return vistos[:MAX_PRECIOS]
+
+
+def rangos_52s(fh, tickers: list[str], previo: dict, ahora: datetime) -> tuple[dict, str | None]:
+    """Mínimo y máximo de las últimas 52 semanas de cada empresa (Finnhub), una vez al día: con eso la web enseña
+    si una empresa está cerca de su mínimo del año (barata) o de su máximo. Si Finnhub falla, se quedan los de ayer."""
+    rangos = {t: v for t, v in (previo.get("rangos") or {}).items() if t in tickers}
+    hoy = f"{ahora:%Y-%m-%d}"
+    if previo.get("rangos_de") == hoy and all(t in rangos for t in tickers):
+        return rangos, hoy
+    nuevos = 0
+    for t in tickers:
+        try:
+            m = (fh._get("stock/metric", symbol=t.replace("-", "."), metric="all") or {}).get("metric") or {}
+            lo, hi = float(m.get("52WeekLow") or 0), float(m.get("52WeekHigh") or 0)
+            if 0 < lo < hi:
+                rangos[t] = [round(lo, 4), round(hi, 4)]
+                nuevos += 1
+        except Exception as e:  # noqa: BLE001
+            print(f"  sin mínimo/máximo de 52 semanas para {t} ({type(e).__name__})")
+    return rangos, (hoy if nuevos else previo.get("rangos_de"))
+
+
+def escribir_precios(sal: Path, ahora: datetime, fh, vivos: dict[str, float], fx: float | None) -> dict:
+    """docs/compra/precios.json: precio de ahora de todas las empresas de las listas, más el S&P 500 (SPY) y el
+    cambio euro/dólar. Solo datos públicos. Reutiliza los precios ya pedidos para la lista del mes."""
+    previo = {}
+    try:
+        previo = json.loads((sal / "precios.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        previo = {}
+    tickers = tickers_de_listas(sal)
+    faltan = [t for t in tickers if t not in vivos]
+    nuevos = {**vivos, **precios_vivos(fh, faltan + ["SPY"])}
+    antes = previo.get("precios") or {}
+    precios = {}
+    for t in tickers:
+        p = nuevos.get(t)
+        if p and antes.get(t):
+            p = precio_fiable(p, float(antes[t]))
+        if p or antes.get(t):
+            precios[t] = round(float(p or antes[t]), 4)
+    rangos, rangos_de = rangos_52s(fh, tickers, previo, ahora)
+    for t, p in precios.items():                     # el precio de ahora puede ser un mínimo o un máximo nuevo
+        if t in rangos:
+            lo, hi = rangos[t]
+            rangos[t] = [round(min(lo, p), 4), round(max(hi, p), 4)]
+    doc = {"actualizado": ahora.isoformat(timespec="seconds"), "precios_de": f"{ahora:%Y-%m-%d %H:%M} UTC",
+           "eurusd": fx or previo.get("eurusd"), "spy": round(nuevos["SPY"], 4) if nuevos.get("SPY") else previo.get("spy"),
+           "precios": precios, "rangos": rangos, "rangos_de": rangos_de}
+    (sal / "precios.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"Precios al día de {len([t for t in tickers if t in nuevos])} de {len(tickers)} empresas de las listas"
+          f"{' y del S&P 500' if nuevos.get('SPY') else ''}.")
+    return doc
+
+
 def salida(clave: str, valor: str) -> None:
     """Deja un dato para los pasos siguientes del workflow (el del aviso al móvil)."""
     ruta = os.getenv("GITHUB_OUTPUT")
@@ -273,6 +348,10 @@ def refrescar_publicada(archivo: Path, sal: Path, ahora: datetime, en_vivo: bool
     texto = json.dumps(nueva, ensure_ascii=False, indent=1)
     archivo.write_text(texto, encoding="utf-8")
     (sal / "lista.json").write_text(texto, encoding="utf-8")
+    try:
+        escribir_precios(sal, ahora, fh, vivos, fx)
+    except Exception as e:  # noqa: BLE001
+        print(f"No se pudieron poner al día los precios de la cartera ({e}): la lista sí está al día.")
     salida("refrescada", nueva.get("mes") or "")
     print(f"Precios de la lista de {nueva.get('mes')} al día: {n} de {len(tickers)} en vivo · 1 € = {nueva['eurusd']:.4f} $")
     return 0

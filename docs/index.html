@@ -19,8 +19,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked@12/lib/marked.umd.min.js"></script>
 
 <style>
   :root {
@@ -546,6 +544,40 @@
   .m-cand .m-detalle .m-chips { margin: 4px 0 8px; }
   .m-tabla-sec { margin: 4px 0 6px; }
   .m-mas-c > .m-posicion:first-child { margin-top: 0; }
+  /* ---------- gráficos y barras ---------- */
+  .m-graf { margin: 12px 0 6px; padding: 12px 12px 10px; background: var(--ink-2); border: 1px solid var(--hairline); border-radius: 12px; }
+  .m-graf svg { display: block; width: 100%; height: 150px; overflow: visible; }
+  .m-graf polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .m-graf-cartera { stroke: var(--brass); stroke-width: 2.6 !important; }
+  .m-graf-sp { stroke: #6F93B8; }
+  .m-graf-puesto { stroke: var(--paper-dim); stroke-dasharray: 4 4; opacity: .7; }
+  .m-graf-punto { fill: var(--brass); stroke: var(--ink-2); stroke-width: 1.5; }
+  .m-graf-eje { stroke: var(--hairline); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .m-graf-txt { fill: var(--slate); font: 11px 'IBM Plex Sans', sans-serif; }
+  .m-graf-ley { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12.5px; color: var(--paper-dim); }
+  .m-graf-ley i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .k-cartera { background: var(--brass); } .k-sp { background: #6F93B8; }
+  .k-puesto { background: repeating-linear-gradient(90deg, var(--paper-dim) 0 4px, transparent 4px 7px); }
+  .m-graf .m-dim { margin: 6px 0 0; font-size: 12px; }
+  .m-reparto { display: flex; gap: 3px; height: 12px; margin: 14px 0 6px; border-radius: 6px; overflow: hidden; }
+  .m-reparto span { min-width: 6px; }
+  .m-rep-0 { background: var(--brass); } .m-rep-1 { background: #6F93B8; } .m-rep-2 { background: var(--sage); } .m-rep-3 { background: var(--paper-dim); }
+  .m-reparto-ley { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--paper-dim); margin-bottom: 4px; }
+  .m-reparto-ley i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .m-rango { display: block; margin-top: 7px; max-width: 230px; }
+  .m-rango-b { position: relative; display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(122,155,126,.65), var(--hairline) 50%, rgba(156,74,60,.65)); }
+  .m-rango-b i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 2px var(--ink-2); }
+  .m-rango-t { display: flex; justify-content: space-between; gap: 6px; margin-top: 4px; font: 11px 'IBM Plex Sans', sans-serif; color: var(--slate); }
+  .m-rango-t .m-pos, .m-rango-t .m-neg, .m-rango-t .m-dim { font-size: 11px; }
+
+  /* ---------- un solo momento de movimiento: al guardar la compra ---------- */
+  @keyframes m-pop { 0% { transform: scale(.4); opacity: .2; } 70% { transform: scale(1.18); } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes m-crece { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes m-brilla { 0% { box-shadow: 0 0 0 0 rgba(122,155,126,.55); } 100% { box-shadow: 0 0 0 14px rgba(122,155,126,0); } }
+  .m-celebra .m-paso-hecho .m-paso-n { animation: m-pop .55s cubic-bezier(.3,1.5,.5,1) both, m-brilla .9s ease-out both; animation-delay: calc(var(--i, 0) * 160ms); }
+  .m-celebra .m-paso-hecho:not(:last-child)::before { transform-origin: top; animation: m-crece .45s ease-out both; animation-delay: calc(var(--i, 0) * 160ms + 120ms); }
+  .m-celebra.m-resumen > div { animation: m-pop .5s cubic-bezier(.3,1.5,.5,1) both; }
+  @media (prefers-reduced-motion: reduce) { .m-celebra * { animation: none !important; } }
   .m-pre { white-space: pre-wrap; word-break: break-all; font: 11px 'IBM Plex Mono', monospace; background: var(--ink); padding: 8px; border-radius: 8px; color: var(--paper-dim); }
   a.m-btn { text-decoration: none; display: inline-block; }
 </style>
@@ -840,10 +872,11 @@ function tarjeta(fila) {
     el.classList.toggle("abierta");
     $meta.style.display = el.classList.contains("abierta") ? "block" : "none";
     if (!render && el.classList.contains("abierta")) {
-      $informe.innerHTML = informeMd
-        ? marked.parse(informeMd)
-        : "<p>Sin informe todavía.</p>";
       render = true;
+      if (!informeMd) { $informe.innerHTML = "<p>Sin informe todavía.</p>"; return; }
+      $informe.innerHTML = "<p>Cargando el informe…</p>";
+      cargarMarked().then(() => { $informe.innerHTML = marked.parse(informeMd); })
+        .catch(() => { $informe.textContent = informeMd; });
     }
   });
 
@@ -895,19 +928,37 @@ $buscar.addEventListener("input", (e) => {
   pintar();
 });
 
-let _cliente = null;
-function obtenerCliente() {
-  // Un único cliente para toda la página (lo usan también mensual-ui.js).
-  if (!_cliente) _cliente = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  return _cliente;
+// Lectura de las vistas públicas de Supabase con su API REST, sin cargar la librería de Supabase (la pieza más
+// pesada que tenía la página). Devuelve { data, error } como ella. La usa también mensual-ui.js.
+async function leerVista(vista, consulta = "select=*") {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/${vista}?${consulta}`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, Accept: "application/json" },
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) return { data: null, error: { code: (j && j.code) || String(r.status), message: (j && j.message) || `HTTP ${r.status}` } };
+    return { data: j, error: null };
+  } catch (e) {
+    return { data: null, error: { code: "red", message: "Sin conexión con Supabase" } };
+  }
+}
+
+// El lector de informes (marked) solo se descarga la primera vez que abres un «informe completo».
+let _marked = null;
+function cargarMarked() {
+  if (window.marked) return Promise.resolve();
+  if (!_marked) _marked = new Promise((ok, mal) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/marked@12.0.2/lib/marked.umd.min.js";
+    sc.onload = ok; sc.onerror = () => { _marked = null; mal(new Error("sin marked")); };
+    document.head.appendChild(sc);
+  });
+  return _marked;
 }
 
 async function cargar() {
   try {
-    const client = obtenerCliente();
-    const { data, error } = await client
-      .from("v_tesis_completa")
-      .select("*");
+    const { data, error } = await leerVista("v_tesis_completa");
 
     if (error) throw error;
 
@@ -931,8 +982,12 @@ async function cargar() {
 cargar();
 cargarMercados();
 </script>
-<script src="mensual.js?v=15"></script>
-<script src="mensual-ui.js?v=25"></script>
+<script src="mensual.js?v=16"></script>
+<script src="mensual-ui.js?v=26"></script>
+<script>
+  // Vigía se abre al instante y también sin cobertura: la página se guarda en el iPhone (sw.js).
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { /* sin él, funciona igual */ });
+</script>
 
 </body>
 </html>

@@ -15,7 +15,7 @@
 // Una compra por mes y cuenta (si quieres otra, te lo pregunta). Tu importe, tu reparto y lo que ya
 // tienes se guardan solo en este iPhone. Lo único que sale de aquí son las órdenes a Trading 212.
 
-const VERSION = 11;
+const VERSION = 12;
 const NOMBRE = "Vigia Compra";
 const LISTA_POR_DEFECTO = "https://investwithrlca.github.io/inversor-lp/compra/lista.json";
 const API = { live: "https://live.trading212.com", demo: "https://demo.trading212.com" };
@@ -25,6 +25,7 @@ const TOPE_POSICION = 0.25;
 const MIN_ORDEN_EUR = 1;
 const MAX_IMPORTE_MES = 100000;
 const PREFIJO_COMPRA = "VIGIA-COMPRA1:";
+const PREFIJO_COMPRAS = "VIGIA-COMPRAS1:";   // todas las compras de la cuenta real (para restaurar la cartera de Vigía)
 const URL_COPIAR = "scriptable:///run?scriptName=" + encodeURIComponent(NOMBRE) + "&accion=copiar";
 
 // ───────────── almacenamiento (solo en este iPhone) ─────────────
@@ -49,6 +50,32 @@ function marcarMes(mes) {
     const nube = FileManager.iCloud();
     nube.writeString(nube.joinPath(nube.documentsDirectory(), MARCA_ATAJO), mes || "");
   } catch (e) { /* sin iCloud Drive: el atajo abrirá Scriptable cada vez, sin más */ }
+}
+// Copia de las compras de la cuenta real en iCloud Drive (Scriptable → vigia-compras.json): si se borra la
+// cartera de Vigía, o cambias de iPhone, «Copiar todas las compras para Vigía» la recupera. Es tu iCloud: no va a
+// ningún otro sitio. Solo compras (empresa, acciones, precio, cambio), nunca la clave.
+const COPIA_NUBE = "vigia-compras.json";
+function comprasReales(est) {
+  return Object.values((est && est.compras) || {}).filter((x) => x && x.estado === "hecho" && x.compra && x.compra.entorno === "live").map((x) => x.compra);
+}
+function leerCopiaNube() {
+  try {
+    const nube = FileManager.iCloud(), p = nube.joinPath(nube.documentsDirectory(), COPIA_NUBE);
+    if (!nube.fileExists(p)) return [];
+    const j = JSON.parse(nube.readString(p));
+    return Array.isArray(j.compras) ? j.compras : [];
+  } catch (e) { return []; }
+}
+/** Une las compras de este iPhone con las de la copia en iCloud (sin repetir) y guarda la copia. */
+function guardarCopiaNube(est) {
+  const porId = {};
+  [...leerCopiaNube(), ...comprasReales(est)].forEach((c) => { if (c && c.id) porId[c.id] = c; });
+  const todas = Object.values(porId).sort((a, b) => String(a.fecha || a.mes).localeCompare(String(b.fecha || b.mes)));
+  try {
+    const nube = FileManager.iCloud();
+    nube.writeString(nube.joinPath(nube.documentsDirectory(), COPIA_NUBE), JSON.stringify({ version: 1, guardado: new Date().toISOString(), compras: todas }));
+  } catch (e) { /* sin iCloud Drive: queda la copia de este iPhone */ }
+  return todas;
 }
 const entornoDe = (conf) => (conf && conf.entorno === "demo" ? "demo" : "live");
 
@@ -647,6 +674,7 @@ async function comprarSinCandado(manual) {
   est.compras[id] = { estado: "hecho", fecha: hoy(), inicio: est.compras[id].inicio, compra,
                       resultados: resultados.map((r) => ({ empresa: r.empresa, cantidad: r.cantidad, ok: !!r.ok, dudosa: !!r.dudosa, motivo: r.motivo || null })) };
   guardarJSON("estado.json", est);
+  if (ent === "live") guardarCopiaNube(est);
   const gastado = buenas.reduce((s, r) => s + r.eur, 0);
   let cuerpo = `Compradas ${buenas.length} de ${resultados.length} · ≈ ${euros(gastado)} (${NOMBRE_ENTORNO[ent]}).`;
   const noEnviadas = malas.filter((r) => /^no enviada/.test(String(r.motivo || "")));
@@ -825,6 +853,15 @@ async function copiarUltima() {
   return "copiada";
 }
 
+async function copiarTodas() {
+  const todas = guardarCopiaNube(leerJSON("estado.json", {}));
+  if (!todas.length) { await dialogo("Nada que copiar", "Todavía no hay ninguna compra con la cuenta real.", ["OK"], false); return "nada"; }
+  const n = todas.reduce((s, c) => s + ((c.compras || []).length), 0);
+  Pasteboard.copy(PREFIJO_COMPRAS + b64url({ version: 1, compras: todas }));
+  await dialogo("Copiado ✓", `${todas.length} compra${todas.length === 1 ? "" : "s"} del mes (${n} órdenes), de ${nombreMes(todas[0].mes)} a ${nombreMes(todas[todas.length - 1].mes)}. Vuelve a Vigía → Cartera y pulsa «Pegar compra del iPhone»: guarda lo que falte, sin repetir lo que ya tenías.`, ["OK"], false);
+  return "copiadas";
+}
+
 async function simular(datos) {
   let conf = leerConfig();
   if (datos) {
@@ -908,14 +945,15 @@ async function comprarDesdeVigia(datos) {
 }
 
 async function menu() {
-  const opciones = ["Comprar ahora", "Simular (sin comprar)", "Copiar la última compra para Vigía", "Poner o cambiar la clave", "Ver estado", "Permitir otra compra este mes"];
+  const opciones = ["Comprar ahora", "Simular (sin comprar)", "Copiar la última compra para Vigía", "Copiar todas las compras para Vigía", "Poner o cambiar la clave", "Ver estado", "Permitir otra compra este mes"];
   const r = await dialogo(`Vigía · compra (v${VERSION})`, "Lo normal es comprar desde Vigía: Este mes → «Comprar ahora».", opciones);
   if (r === 0) return comprar(true);
   if (r === 1) return simular();
   if (r === 2) return copiarUltima();
-  if (r === 3) return pedirClave(null);
-  if (r === 4) return verEstado();
-  if (r === 5) return permitirOtra();
+  if (r === 3) return copiarTodas();
+  if (r === 4) return pedirClave(null);
+  if (r === 5) return verEstado();
+  if (r === 6) return permitirOtra();
   return "nada";
 }
 
@@ -926,6 +964,7 @@ async function main() {
   if (accion === "config") return guardarConfig(q.datos);
   if (accion === "simular") return simular(q.datos);
   if (accion === "copiar") return copiarUltima();
+  if (accion === "copiartodas") return copiarTodas();
   if (accion === "clave") return pedirClave(q.entorno === "demo" ? "demo" : q.entorno === "live" ? "live" : null);
   if (accion === "comprar") return comprar(true);
   if (accion === "compra") return comprarDesdeVigia(q.datos);
