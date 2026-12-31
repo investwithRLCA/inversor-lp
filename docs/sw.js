@@ -1,8 +1,8 @@
 // Vigía sin cobertura: guarda en el iPhone la página y lo último que se leyó (informe, lista, precios), para que se
 // abra al instante y funcione aunque no haya conexión. Tu cartera no pasa por aquí: vive en el almacenamiento de
 // la página, como siempre. Al cambiar VERSION se borra lo guardado de la versión anterior.
-const VERSION = "vigia-27";
-const PIEZAS = ["./", "./index.html", "./mensual.js?v=17", "./mensual-ui.js?v=27", "./icon.svg", "./manifest.webmanifest"];
+const VERSION = "vigia-28";
+const PIEZAS = ["./", "./index.html", "./mensual.js?v=17", "./mensual-ui.js?v=28", "./icon.svg", "./manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(PIEZAS)).then(() => self.skipWaiting()));

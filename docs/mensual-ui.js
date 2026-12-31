@@ -1109,7 +1109,7 @@
         if (f.precio != null && pos) {
           const sv = M.impuestoSiVende(pos, pos.acciones, f.precio / fx, cfg.impuesto);
           const avisos = M.avisosVentaConPerdida(f.ticker, ops, M.hoyISO(), sv.resultado < 0);
-          imp = `<p><strong>Si vendieras todo ahora:</strong> resultado ≈ ${signo(sv.resultado)} €, impuesto estimado ≈ ${eur(sv.impuesto)} (al ${pct(cfg.impuesto)}; aproximación, no asesoramiento fiscal).</p>` +
+          imp = `<p><strong>Si vendieras todo ahora:</strong> ${sv.resultado >= 0 ? "ganarías" : "perderías"} ${eur(Math.abs(sv.resultado))} (antes de la renta).</p>` +
                 avisos.map((x) => `<p class="m-aviso">${esc(x)}</p>`).join("");
         }
         const ep = (informe && informe.empresas && informe.empresas[f.ticker]) || {};
@@ -1247,7 +1247,6 @@
       h += fila("mas-ac", "Autocorrección", "Cómo se ajusta sola, con reglas fijadas de antemano", seccionAutocorreccion());
     }
     h += fila("mas-notas", "Cómo elige las empresas", "Las reglas y cuánto fiarse", seccionNotas());
-    h += fila("mas-ajustes", "Ajustes", "Tipo impositivo de las estimaciones de venta", `<label class="m-campo m-pequeno">Tipo impositivo (%)<input id="m-imp" type="text" inputmode="decimal" value="${esc(String(cfg.impuesto * 100).replace(".", ","))}"></label>`);
     h += `<div class="m-acciones"><button class="m-btn" data-accion="ir" data-vista="fichas">Todas las fichas del bot</button></div>`;
     return h;
   }
@@ -1288,11 +1287,6 @@
   }
 
   function enlazar() {
-    const tipoImp = document.getElementById("m-imp");
-    if (tipoImp) tipoImp.addEventListener("change", (e) => {
-      const v = parseFloat(String(e.target.value).replace(",", "."));
-      if (v >= 0 && v <= 60) { cfg.impuesto = v / 100; guardar(CLAVE_CFG, cfg); pintar(); }
-    });
     const form = document.getElementById("m-form");
     if (form) form.addEventListener("submit", onGuardar);
     const fdiv = document.getElementById("m-form-div");
