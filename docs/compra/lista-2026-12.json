@@ -5,7 +5,7 @@
  "prueba": false,
  "datos_a": "2026-12-01",
  "generado": "2026-12-01T16:36:13+00:00",
- "precios_de": "2026-12-31 20:07 UTC (34 de 34 en vivo)",
+ "precios_de": "2026-12-31 20:29 UTC (34 de 34 en vivo)",
  "eurusd": 1.0585,
  "margen": 0.98,
  "decimales": 3,
@@ -17,12 +17,12 @@
     {
      "empresa": "YELP",
      "ticker": "YELP_US_EQ",
-     "precio_usd": 17.41
+     "precio_usd": 17.49
     },
     {
      "empresa": "LRN",
      "ticker": "LRN_US_EQ",
-     "precio_usd": 77.71
+     "precio_usd": 77.91
     },
     {
      "empresa": "TBBK",
@@ -32,7 +32,7 @@
     {
      "empresa": "AX",
      "ticker": "AX_US_EQ",
-     "precio_usd": 78.45
+     "precio_usd": 78.6
     },
     {
      "empresa": "EZPW",
@@ -42,12 +42,12 @@
     {
      "empresa": "IDT",
      "ticker": "IDT_US_EQ",
-     "precio_usd": 77.22
+     "precio_usd": 77.19
     },
     {
      "empresa": "XPEL",
      "ticker": "XPEL_US_EQ",
-     "precio_usd": 34.27
+     "precio_usd": 34.28
     },
     {
      "empresa": "BUKS",
@@ -57,17 +57,17 @@
     {
      "empresa": "IBEX",
      "ticker": "IBEX_US_EQ",
-     "precio_usd": 62.42
+     "precio_usd": 62.47
     },
     {
      "empresa": "TILE",
      "ticker": "TILE_US_EQ",
-     "precio_usd": 26.9
+     "precio_usd": 26.93
     },
     {
      "empresa": "ELA",
      "ticker": "ELA_US_EQ",
-     "precio_usd": 10.7
+     "precio_usd": 10.68
     }
    ],
    "pausada": false,
@@ -78,67 +78,67 @@
     {
      "empresa": "ADBE",
      "ticker": "ADBE_US_EQ",
-     "precio_usd": 201.41
+     "precio_usd": 202.36
     },
     {
      "empresa": "PAYC",
      "ticker": "PAYC_US_EQ",
-     "precio_usd": 249.65
+     "precio_usd": 249.64
     },
     {
      "empresa": "INTU",
      "ticker": "INTU_US_EQ",
-     "precio_usd": 273.71
+     "precio_usd": 274.5
     },
     {
      "empresa": "QLYS",
      "ticker": "QLYS_US_EQ",
-     "precio_usd": 249.23
+     "precio_usd": 250.37
     },
     {
      "empresa": "PCTY",
      "ticker": "PCTY_US_EQ",
-     "precio_usd": 182.49
+     "precio_usd": 182.67
     },
     {
      "empresa": "RMD",
      "ticker": "RMD_US_EQ",
-     "precio_usd": 236.48
+     "precio_usd": 236.68
     },
     {
      "empresa": "EXEL",
      "ticker": "EXEL_US_EQ",
-     "precio_usd": 66.69
+     "precio_usd": 66.84
     },
     {
      "empresa": "TEL",
      "ticker": "TEL_US_EQ",
-     "precio_usd": 210.25
+     "precio_usd": 211.05
     },
     {
      "empresa": "NTES",
      "ticker": "NTES_US_EQ",
-     "precio_usd": 109.89
+     "precio_usd": 109.99
     },
     {
      "empresa": "CAMT",
      "ticker": "CAMT_US_EQ",
-     "precio_usd": 75.61
+     "precio_usd": 76.11
     },
     {
      "empresa": "FTI",
      "ticker": "FTI_US_EQ",
-     "precio_usd": 61.76
+     "precio_usd": 61.87
     },
     {
      "empresa": "UI",
      "ticker": "UBNT_US_EQ",
-     "precio_usd": 843.13
+     "precio_usd": 843.92
     },
     {
      "empresa": "RMBS",
      "ticker": "RMBS_US_EQ",
-     "precio_usd": 92.17
+     "precio_usd": 92.5
     },
     {
      "empresa": "ACGL",
@@ -148,7 +148,7 @@
     {
      "empresa": "CPAY",
      "ticker": "FLT_US_EQ",
-     "precio_usd": 460.3
+     "precio_usd": 460.92
     }
    ],
    "pausada": false,
@@ -159,47 +159,47 @@
     {
      "empresa": "RDN",
      "ticker": "RDN_US_EQ",
-     "precio_usd": 36.57
+     "precio_usd": 36.59
     },
     {
      "empresa": "WKC",
      "ticker": "INT_US_EQ",
-     "precio_usd": 35.09
+     "precio_usd": 35.07
     },
     {
      "empresa": "KFRC",
      "ticker": "KFRC_US_EQ",
-     "precio_usd": 50.42
+     "precio_usd": 50.36
     },
     {
      "empresa": "HTH",
      "ticker": "HTH_US_EQ",
-     "precio_usd": 30.63
+     "precio_usd": 30.66
     },
     {
      "empresa": "TRN",
      "ticker": "TRN_US_EQ",
-     "precio_usd": 27.26
+     "precio_usd": 27.31
     },
     {
      "empresa": "HOG",
      "ticker": "HOG_US_EQ",
-     "precio_usd": 28.93
+     "precio_usd": 29.07
     },
     {
      "empresa": "UPBD",
      "ticker": "RCII_US_EQ",
-     "precio_usd": 29.89
+     "precio_usd": 29.97
     },
     {
      "empresa": "TK",
      "ticker": "TK_US_EQ",
-     "precio_usd": 14.22
+     "precio_usd": 14.19
     }
    ],
    "pausada": false,
    "quitadas_no_en_trading212": []
   }
  },
- "actualizado": "2026-12-31T20:07:40+00:00"
+ "actualizado": "2026-12-31T20:29:56+00:00"
 }
