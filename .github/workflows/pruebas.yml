@@ -1,0 +1,45 @@
+name: Pruebas
+
+# En cada cambio de la web, del script del iPhone o del módulo mensual: las cuentas de Vigía (reparto, euros,
+# dividendos, lo que copia el iPhone), que el script del iPhone lleva la misma copia del reparto que la web y que
+# todo el código se puede leer. No toca nada ni publica nada.
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "backend/**", "tests/**", ".github/workflows/pruebas.yml"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Cuentas de Vigía (docs/mensual.js)
+        run: node --test tests/
+
+      - name: Se pueden leer todos los JavaScript
+        run: for f in docs/*.js; do node --check "$f"; done
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: El script del iPhone lleva el mismo reparto que la web
+        working-directory: backend
+        run: |
+          python3 -m mensual.sincronizar_script_iphone
+          git diff --exit-code -- ../docs/vigia-compra.js || { echo "::error::docs/vigia-compra.js no tiene la copia al día del reparto: ejecuta python3 -m mensual.sincronizar_script_iphone (desde backend/)"; exit 1; }
+
+      - name: Se puede leer todo el Python
+        run: python3 -m compileall -q backend

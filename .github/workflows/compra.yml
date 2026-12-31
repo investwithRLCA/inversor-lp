@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: ¿Hay algo que hacer?
         id: pre
@@ -86,7 +86,7 @@ jobs:
               f.write(f"hacer={'true' if hacer else 'false'}\n")
           PY
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         if: steps.pre.outputs.hacer == 'true'
         with:
           python-version: "3.12"

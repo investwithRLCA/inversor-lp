@@ -92,7 +92,7 @@ select jobname as tarea, schedule as cuando_utc, active as activa
 --
 --   select vigia_privado.lanzar('avisos.yml');
 --
--- Y, unos segundos después, la respuesta de GitHub (204 = lanzado bien;
+-- Y, unos segundos después, la respuesta de GitHub (200 = lanzado bien, desde la migración 011; antes 204;
 -- 401/403/404 = el token no vale, no es de este repositorio o le falta el permiso):
 --
 --   select id, status_code, left(content::text, 200) as respuesta, created
