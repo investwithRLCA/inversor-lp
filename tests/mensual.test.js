@@ -91,3 +91,47 @@ test("calcular: una venta saca primero las acciones más antiguas (FIFO)", () =>
   assert.equal(p.acciones, 1);
   assert.equal(p.coste, 20);
 });
+
+// ── dividendos automáticos y splits ──
+const op = (fecha, acciones, precio, ticker = "KO", tipo = "compra") => ({ id: fecha + ticker + tipo, fecha, ticker, tipo, acciones, precio, comision: 0 });
+
+test("dividendosEstimados: acciones de antes del día de corte × lo pagado, menos el 15 %, al cambio de ese día", () => {
+  const ops = [op("2026-01-10", 2, 60), op("2026-03-14", 1, 62), op("2026-05-01", 0.5, 64, "KO", "venta")];
+  const pagos = { KO: [["2025-12-01", 0.5, 1.1], ["2026-03-14", 0.51, 1.1], ["2026-06-13", 0.51, 1.2], ["2027-01-01", 0.6, 1.1]] };
+  const d = M.dividendosEstimados(ops, pagos, null, "2026-12-31", 1.15);
+  // dic-2025: aún no tenía; 14-mar: la compra de ese día no cobra (2 acciones); jun: 2 + 1 − 0,5; 2027: aún no ha llegado
+  assert.equal(d.length, 2);
+  assert.deepEqual(d.map((x) => x.fecha), ["2026-03-14", "2026-06-13"]);
+  assert.equal(d[0].acciones, 2);
+  assert.equal(d[0].eur, Math.round(2 * 0.51 * 0.85 / 1.1 * 100) / 100);
+  assert.equal(d[1].acciones, 2.5);
+  assert.equal(d[1].eur, Math.round(2.5 * 0.51 * 0.85 / 1.2 * 100) / 100);
+  assert.ok(d.every((x) => x.auto && x.ticker === "KO"));
+  // sin cambio guardado en el pago, usa el de hoy
+  const sinFx = M.dividendosEstimados([op("2026-01-10", 10, 60)], { KO: [["2026-02-01", 1]] }, null, "2026-12-31", 1.25);
+  assert.equal(sinFx[0].eur, 6.8);
+});
+
+test("dividendosEstimados y ajustarSplits: tras un split 2×1 tienes el doble de acciones, con el mismo dinero puesto", () => {
+  const ops = [op("2026-01-10", 3, 100, "NVX")];
+  const splits = { NVX: [["2026-06-01", 2]] };
+  const pagos = { NVX: [["2026-03-01", 0.4, 1], ["2026-09-01", 0.2, 1]] };   // lo que pagó cada acción ESE día
+  const d = M.dividendosEstimados(ops, pagos, splits, "2026-12-31", 1);
+  assert.deepEqual(d.map((x) => x.acciones), [3, 6]);
+  assert.deepEqual(d.map((x) => x.eur), [1.02, 1.02]);
+  const aj = M.ajustarSplits(ops, splits, "2026-12-31");
+  assert.equal(aj[0].acciones, 6);
+  assert.equal(aj[0].precio, 50);
+  assert.equal(M.calcular(aj).posiciones.NVX.coste, 300);
+  assert.equal(M.ajustarSplits(ops, splits, "2026-05-31")[0].acciones, 3, "un split que aún no ha pasado no cuenta");
+  assert.equal(M.ajustarSplits(ops, null, "2026-12-31"), ops);
+});
+
+test("combinarDividendos: el apuntado a mano sustituye al estimado del mismo pago y suma los demás", () => {
+  const auto = [{ id: "auto-KO-2026-03-14", fecha: "2026-03-14", ticker: "KO", eur: 0.79, auto: true },
+                { id: "auto-KO-2026-06-13", fecha: "2026-06-13", ticker: "KO", eur: 0.9, auto: true }];
+  const manual = [{ id: "d1", fecha: "2026-04-01", ticker: "KO", eur: 0.8 }, { id: "d2", fecha: "2026-04-02", ticker: "PEP", eur: 2 }];
+  const t = M.combinarDividendos(auto, manual);
+  assert.deepEqual(t.map((x) => x.id), ["d1", "d2", "auto-KO-2026-06-13"]);
+  assert.ok(Math.abs(t.reduce((s, x) => s + x.eur, 0) - 3.7) < 1e-9);
+});

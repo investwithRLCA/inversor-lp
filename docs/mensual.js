@@ -624,6 +624,67 @@
     return { div: { id: String(d.id || "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), fecha, ticker, eur: Math.round(eur * 100) / 100 } };
   }
 
+  // ───────────────────────── splits y dividendos automáticos ─────────────────────────
+  // precios.json trae, de cada empresa de las listas, sus splits [[día, factor]] y sus dividendos
+  // [[día de corte, dólares que pagó cada acción ese día, dólares por euro de ese día]]. Con tus operaciones
+  // (que solo viven en este iPhone) se sabe cuántas acciones tenías cada día y cuánto te tocó.
+
+  const RETENCION_EEUU = 0.15;     // lo que retiene EE. UU. de cada dividendo (con el W-8BEN que firma Trading 212)
+
+  /** Producto de los splits de `lista` con fecha > desde y <= hasta (las acciones que había se multiplican por él). */
+  function factorSplits(lista, desde, hasta) {
+    return (Array.isArray(lista) ? lista : []).reduce((f, s) => (Array.isArray(s) && s[0] > desde && s[0] <= hasta && s[1] > 0 ? f * s[1] : f), 1);
+  }
+
+  /** Las operaciones pasadas a acciones de hoy: tras un split 2×1, la compra de 1 acción a 100 $ cuenta como 2 a 50 $
+   *  (lo que pagaste no cambia). Sin esto, después de un split la cartera valdría la mitad (o el doble). */
+  function ajustarSplits(ops, splits, hoy) {
+    if (!splits) return ops;
+    return ops.map((o) => {
+      const f = factorSplits(splits[o.ticker], o.fecha, hoy || "9999-12-31");
+      return f !== 1 ? { ...o, acciones: o.acciones * f, precio: o.precio / f } : o;
+    });
+  }
+
+  /** Los dividendos que te tocan: por cada pago de cada empresa que tienes, las acciones que tenías ANTES del día de
+   *  corte (las compradas ese mismo día ya no cobran) × lo que pagó cada una, menos la retención de EE. UU., al cambio
+   *  de ese día. Son una estimación: Trading 212 los ingresa unas semanas después del día de corte. */
+  function dividendosEstimados(ops, pagos, splits, hoy, fxDefecto, retencion = RETENCION_EEUU) {
+    if (!pagos || !ops.length) return [];
+    const porTicker = {};
+    ops.forEach((o) => { (porTicker[o.ticker] = porTicker[o.ticker] || []).push(o); });
+    const fin = hoy || hoyISO();
+    const out = [];
+    Object.entries(porTicker).forEach(([t, lista]) => {
+      const ps = Array.isArray(pagos[t]) ? pagos[t] : [];
+      const sp = splits ? splits[t] : null;
+      ps.forEach((p) => {
+        if (!Array.isArray(p)) return;
+        const [corte, dps, fxP] = p;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(corte || "") || !(dps > 0) || corte > fin) return;
+        const acciones = lista.reduce((s, o) => (o.fecha < corte ? s + (o.tipo === "compra" ? 1 : -1) * o.acciones * factorSplits(sp, o.fecha, corte) : s), 0);
+        if (!(acciones > 1e-9)) return;
+        const fx = fxP > 0.3 && fxP < 5 ? fxP : fxDefecto;
+        if (!(fx > 0)) return;
+        const eur = Math.round(acciones * dps * (1 - retencion) / fx * 100) / 100;
+        if (eur > 0) out.push({ id: `auto-${t}-${corte}`, fecha: corte, ticker: t, eur, acciones, dps, auto: true });
+      });
+    });
+    return out.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.ticker.localeCompare(b.ticker));
+  }
+
+  /** Los automáticos más los que apuntaste a mano. Uno apuntado a mano de la misma empresa entre 10 días antes y
+   *  75 después del día de corte es ese mismo pago (lo que de verdad te llegó): sustituye al estimado. */
+  function combinarDividendos(auto, manual) {
+    const usados = new Set();
+    const quedan = (auto || []).filter((a) => {
+      const m = (manual || []).find((d) => !usados.has(d.id) && d.ticker === a.ticker && d.fecha >= sumarDias(a.fecha, -10) && d.fecha <= sumarDias(a.fecha, 75));
+      if (m) { usados.add(m.id); return false; }
+      return true;
+    });
+    return [...quedan, ...(manual || [])].sort((x, y) => x.fecha.localeCompare(y.fecha));
+  }
+
   const API = {
     TOPE_POSICION, MESES_REVISION, TESIS_ANTIGUA_DIAS, PAQUETES, NOMBRE_ATAJO_T212,
     ms, iso, hoyISO, sumarDias, mesesEntre,
@@ -632,6 +693,7 @@
     tickerT212, pesosTarta, cuerpoTarta, enlaceAtajoT212, comprasDeTarta,
     MIN_ORDEN_EUR, MAX_IMPORTE_MES, PREFIJO_COMPRA, mesSiguiente, mesDe, importeDelMes, normalizarReparto, planCompra, aB64url, deB64url, leerCompraIphone, leerComprasIphone, opsDeCompraIphone,
     opsEnEuros, marcadorEnEuros, normalizarDividendo,
+    RETENCION_EEUU, factorSplits, ajustarSplits, dividendosEstimados, combinarDividendos,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.Mensual = API;

@@ -52,6 +52,13 @@
     divs = (Array.isArray(d) ? d : []).map((x) => M.normalizarDividendo(x).div).filter(Boolean);
   }
   const cobradoDe = (lista) => lista.reduce((s, d) => s + d.eur, 0);
+  const splitsPublicos = () => (preciosPublicos && preciosPublicos.splits) || null;
+  /** Tus operaciones en acciones de hoy (tras un split tienes más acciones, cada una más barata). */
+  const opsHoy = () => M.ajustarSplits(ops, splitsPublicos(), M.hoyISO());
+  /** Los dividendos que te tocan, calculados solos con tus acciones del día de corte (precios.json trae lo que pagó
+   *  cada acción), más los que apuntaste a mano, que sustituyen al estimado de ese pago. */
+  const divsAuto = () => M.dividendosEstimados(ops, preciosPublicos && preciosPublicos.dividendos, splitsPublicos(), M.hoyISO(), fxAhora());
+  const divsTodos = () => M.combinarDividendos(divsAuto(), divs);
 
   // ───────────── carga del informe público ─────────────
   async function cargarInforme() {
@@ -99,13 +106,13 @@
   /** Tu cartera valorada. Por dentro en dólares (las acciones cotizan en dólares: así se reparte y se revisa);
    *  para enseñarla, en euros: lo que pusiste, al cambio de cada compra, y lo que vale, al cambio de hoy. */
   function valoresPos() {
-    const calc = M.calcular(ops);
+    const calc = M.calcular(opsHoy());
     const pa = preciosAlDia();
     const val = M.valorar(calc.posiciones, pa.empresas, M.hoyISO());
     const valorPos = {};
     val.filas.forEach((f) => { if (f.valor != null) valorPos[f.ticker] = f.valor; });
     const fx = fxAhora();
-    const calcE = fx ? M.calcular(M.opsEnEuros(ops, fx)) : null;
+    const calcE = fx ? M.calcular(M.opsEnEuros(opsHoy(), fx)) : null;
     val.filas.forEach((f) => {
       const pe = calcE && calcE.posiciones[f.ticker];
       f.costeEur = pe ? pe.coste : null;
@@ -594,12 +601,12 @@
   /** La cartera en una línea, en «Este mes». */
   function resumenCartera() {
     const { val, fx } = valoresPos();
-    const Tm = totalesEur(val.filas), cobradoM = cobradoDe(divs);
+    const dT = divsTodos(), Tm = totalesEur(val.filas), cobradoM = cobradoDe(dT);
     const valor = Tm.valor, r = Tm.coste > 0 ? (Tm.valor + cobradoM) / Tm.coste - 1 : null;
     if (!fx || !(valor > 0)) return "";
     const pa = preciosAlDia();
     apuntarHistoria(pa.hoy, valor + cobradoM, Tm.coste);
-    const mk = ops.length ? M.marcadorEnEuros(ops, pa.empresas, pa.spy, pa.hoy, fx, fx, divs) : null;
+    const mk = ops.length ? M.marcadorEnEuros(opsHoy(), pa.empresas, pa.spy, pa.hoy, fx, fx, dT) : null;
     return avisoSafari() + `<button class="m-card m-mini-cartera" data-accion="ir" data-vista="cartera">
       <span class="m-mini-t">Mi cartera</span>
       <span class="m-mini-v num">${eur(valor, 0)} <span class="${(r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${r != null ? signo(r * 100, 1) + " %" : ""}</span></span>
@@ -1062,6 +1069,7 @@
     cargarListaPublica();                      // de ahí sale el cambio euro/dólar de hoy
     const { calc, val, fx, pa } = valoresPos();
     const a = autoCfg();
+    const dT = divsTodos();
     let h = `<h2 class="m-vista-t">Mi cartera</h2>` + avisoSafari();
     const botones = `<div class="m-acciones m-acciones-2"><button class="m-btn" data-accion="autopegar">Pegar compra del iPhone</button></div>${cuadroPegar()}`;
     if (!val.filas.length) {
@@ -1072,19 +1080,19 @@
         ? `<div class="m-aviso">No he podido cargar el cambio euro/dólar (¿sin conexión?): vuelve a abrir Cartera en un momento.</div>${botones}`
         : `<div class="carga">Cargando…</div>`;
     } else {
-      const T = totalesEur(val.filas), cobrado = cobradoDe(divs);
+      const T = totalesEur(val.filas), cobrado = cobradoDe(dT);
       const rT = T.coste > 0 ? (T.valor + cobrado) / T.coste - 1 : null;
       h += `<div class="m-resumen"><div><span class="m-et">Valor</span><span class="num">${eur(T.valor, 0)}</span></div>
             <div><span class="m-et">Has puesto</span><span class="num">${eur(T.coste, 0)}</span></div>
             <div><span class="m-et">Resultado</span><span class="num ${(rT ?? 0) >= 0 ? "m-pos" : "m-neg"}">${rT != null ? signo(rT * 100, 1) + " %" : "—"}</span></div></div>
-            ${cobrado > 0 ? `<p class="m-dim">El resultado incluye ${esc(eur(cobrado))} de dividendos cobrados.</p>` : ""}`;
-      const mk = ops.length && informe ? M.marcadorEnEuros(ops, pa.empresas, pa.spy, pa.hoy, fx, fx, divs) : null;
+            ${cobrado > 0 ? `<p class="m-dim">El resultado incluye ${esc(eur(cobrado))} de dividendos.</p>` : ""}`;
+      const mk = ops.length && informe ? M.marcadorEnEuros(opsHoy(), pa.empresas, pa.spy, pa.hoy, fx, fx, dT) : null;
       if (mk) {
         h += `<p class="${mk.diferencia >= 0 ? "m-pos" : "m-neg"} m-marcador"><strong>${mk.diferencia >= 0 ? "Vas por delante" : "Vas por detrás"} del S&amp;P 500 en ${eur(Math.abs(mk.diferencia), 0)}</strong>
           <span class="m-dim">${mk.anualizable ? "" : " · llevas menos de 6 meses: aún es ruido"}</span></p>`;
       }
       apuntarHistoria(pa.hoy, T.valor + cobrado, T.coste);
-      h += graficoCartera(M.opsEnEuros(ops, fx), fx, pa, T.valor + cobrado, T.coste);
+      h += graficoCartera(M.opsEnEuros(opsHoy(), fx), fx, pa, T.valor + cobrado, T.coste);
       h += `<p class="m-dim">${pa.deHoy ? `${esc(pa.texto)}, con` : informe ? `Con los precios del informe (${esc(diaCorto(informe.datos_a))}) y` : "Con"} el cambio de hoy, ${esc(fxTexto(fx))}. Lo que has puesto va al cambio del día de cada compra.</p>`;
       if (a.ultima) h += `<p class="m-dim">Última compra guardada: ${esc(nombreMes(a.ultima.mes))}, ${a.ultima.n} empresas${a.ultima.eur ? ` por unos ${esc(eur(a.ultima.eur, 0))}` : ""}, el ${esc(diaCorto(a.ultima.fecha))}.</p>`;
       calc.errores.forEach((e) => (h += `<div class="m-aviso">${esc(e)}</div>`));
@@ -1113,7 +1121,7 @@
           </button>
           <div class="m-detalle">
             <p class="m-dim">${num(f.acciones, 4)} acciones${f.costeEur != null ? ` por las que pusiste ${eur(f.costeEur)}` : ""} (precio medio ${num(f.costeMedio)} $, hoy ${f.precio != null ? num(f.precio) + " $" : "sin precio"})${f.peso != null ? `, ${pct(f.peso)} de la cartera` : ""}, desde el ${esc(fecha(f.desde))}.</p>
-            ${cobradoDe(divs.filter((d) => d.ticker === f.ticker)) > 0 ? `<p>Dividendos cobrados: <strong>${esc(eur(cobradoDe(divs.filter((d) => d.ticker === f.ticker))))}</strong>.</p>` : ""}
+            ${cobradoDe(dT.filter((d) => d.ticker === f.ticker)) > 0 ? `<p>Dividendos: <strong>${esc(eur(cobradoDe(dT.filter((d) => d.ticker === f.ticker))))}</strong>.</p>` : ""}
             ${r.motivos.map((x) => `<p>${esc(x)}</p>`).join("")}${imp}
             <div class="m-acciones"><button class="m-btn" data-accion="vender" data-t="${esc(f.ticker)}" data-p="${f.precio ?? ""}" data-a="${f.acciones}">Apuntar una venta</button></div>
             <p class="m-dim">Solo la apunta aquí: Vigía nunca vende en Trading 212.</p>
@@ -1130,7 +1138,7 @@
       if (Object.keys(grupos).length > 1 || (Object.keys(grupos).length === 1 && !grupos.sin)) {
         porSeccion = barraReparto(grupos) + `<table class="m-tabla m-tabla-sec"><tr><th></th><th>Valor</th><th>Puesto</th><th>Resultado</th></tr>${[...ordenPaqs(), ...PAQS_RETIRADOS.filter((k) => !ordenPaqs().includes(k)), "sin"].filter((k) => grupos[k]).map((k) => {
           const o = totalesEur(grupos[k]);
-          const tks = new Set(grupos[k].map((f) => f.ticker)), dv = cobradoDe(divs.filter((d) => tks.has(d.ticker)));
+          const tks = new Set(grupos[k].map((f) => f.ticker)), dv = cobradoDe(dT.filter((d) => tks.has(d.ticker)));
           if (dv > 0 && o.coste > 0) o.r = (o.valor + dv) / o.coste - 1;
           return `<tr><td>${k === "sin" ? "Sin sección" : esc(NOMBRE_CORTO[k] || nombrePaq(k))}</td><td class="num">${eur(o.valor, 0)}</td><td class="num">${eur(o.coste, 0)}</td><td class="num"><span class="${(o.r ?? 0) >= 0 ? "m-pos" : "m-neg"}">${o.r != null ? signo(o.r * 100, 1) + " %" : "—"}</span></td></tr>`;
         }).join("")}</table>`;
@@ -1154,21 +1162,28 @@
     }
     if (ops.length || divs.length) {
       const tks = [...new Set(ops.map((o) => o.ticker))].sort();
-      const ultD = [...divs].sort((x, y) => y.fecha.localeCompare(x.fecha)).slice(0, 40);
-      h += fila("car-div", `Dividendos cobrados${divs.length ? ` (${esc(eur(cobradoDe(divs)))})` : ""}`, "Lo que te pagan tus empresas: cuenta en tu resultado", `
-        <p>Apúntalos tal como te llegan a Trading 212 (en euros, ya con la retención). Así la sección de Dividendos no sale peor de lo que va.</p>
+      const ultD = [...dT].sort((x, y) => y.fecha.localeCompare(x.fecha)).slice(0, 40);
+      const nAuto = dT.filter((d) => d.auto).length;
+      const sinDatos = !(preciosPublicos && preciosPublicos.dividendos);
+      h += fila("car-div", `Dividendos${dT.length ? ` (${esc(eur(cobradoDe(dT)))})` : ""}`, "Los calcula Vigía sola y cuentan en tu resultado", `
+        <p>Vigía mira cuánto ha pagado cada acción de tus empresas y cuántas tenías el día de corte (las compradas ese mismo día ya no cobran). Le quita el 15 % que retiene EE. UU. y lo pasa a euros al cambio de ese día. Trading 212 te lo ingresa unas semanas después del día de corte.</p>
+        ${sinDatos ? `<p class="m-dim">Los dividendos de cada empresa se ponen al día una vez al día, con la bolsa de EE. UU. abierta. Todavía no han llegado.</p>`
+          : !ultD.length ? `<p class="m-dim">Todavía ninguna de tus empresas ha repartido dividendo desde que la compraste.</p>` : ""}
+        ${ultD.length ? `<ul class="m-ops">${ultD.map((d) => `<li><span class="m-pos">Dividendo</span> <strong>${esc(d.ticker)}</strong> ${esc(eur(d.eur))} · ${esc(fecha(d.fecha))}
+          ${d.auto ? `<span class="m-dim">· ${esc(num(d.acciones, 3))} acciones × ${esc(num(d.dps, d.dps < 0.1 ? 4 : 2))} $, estimado</span>`
+            : `<span class="m-dim">· apuntado por ti</span> <button class="m-link" data-accion="borrardiv" data-id="${esc(d.id)}">borrar</button>`}</li>`).join("")}</ul>` : ""}
+        <details class="m-det" data-k="car-div-otra" ${abiertos.has("car-div-otra") ? "open" : ""}><summary>¿Te ha llegado otra cifra?</summary>
+        <p>Apunta lo que te ingresó Trading 212 (en euros, ya con la retención). Sustituye al estimado de ese pago${nAuto ? "" : ", o lo añade si Vigía no lo tenía"}.</p>
         <form id="m-form-div" class="m-form" autocomplete="off">
           <div class="m-fila2">
             <label>Empresa<input name="ticker" list="m-tks-div" required autocapitalize="characters"></label>
             <label>Importe (€)<input name="eur" type="text" inputmode="decimal" required placeholder="1,25"></label>
           </div>
           <datalist id="m-tks-div">${tks.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
-          <label>Fecha<input name="fecha" type="date" required value="${esc(M.hoyISO())}"></label>
+          <label>Fecha en que te llegó<input name="fecha" type="date" required value="${esc(M.hoyISO())}"></label>
           <div id="m-form-div-msg"></div>
           <button class="m-btn m-btn-ppal" type="submit">Guardar dividendo</button>
-        </form>
-        ${ultD.length ? `<ul class="m-ops">${ultD.map((d) => `<li><span class="m-pos">Dividendo</span> <strong>${esc(d.ticker)}</strong> ${esc(eur(d.eur))} · ${esc(fecha(d.fecha))}
-          <button class="m-link" data-accion="borrardiv" data-id="${esc(d.id)}">borrar</button></li>`).join("")}</ul>` : ""}`);
+        </form></details>`);
     }
     h += fila("car-mano", "Añadir a mano", "Una compra o venta que no vino del iPhone", formularioOperacion());
     h += fila("car-copia", "Copia de seguridad", "Dónde se guarda y cómo no perderla", `
@@ -1216,7 +1231,7 @@
         <li><strong>Lo que dijo la prueba histórica</strong> (2015-2025, cuentas tal como se conocían en cada fecha). <em>Pequeñas</em>: Lynch + calidad batió al Russell 2000 (+5,9 puntos a 1 año, +14,9 a 2 años) y acertó el 54-61 % de las veces (sin criterio, 47-48 %); a 3 años duplicó el 22 % de las compras y solo el 2 % perdió más de la mitad. <em>Grandes</em>: la calidad batió al S&amp;P 500 (+2,4 a 1 año, +6,3 a 2 años), con ventaja modesta. Lynch en grandes, «calidad + más baratas» y la «fórmula mágica» de Greenblatt NO batieron al S&amp;P 500, así que no se usan.</li>
         <li><strong>Qué se ha quitado:</strong> los paquetes por años (1–3, 3–5 y 5+). Ninguno batió a elegir sin criterio entre las mismas empresas. El de 3–5 años parecía aprobar por poco, pero la prueba tenía un fallo (precios antiguos ajustados por splits que hacían parecer baratas a las futuras ganadoras); corregido, suspende (−1,7 puntos a 1 año). Las compras que ya tengas anotadas con ellos se conservan, marcadas «retirado».</li>
         <li><strong>Cuánto fiarse:</strong> a la prueba le faltan las empresas que quebraron (sesgo a favor), y el pasado no se repite. Es experimental: el juez es el «Seguimiento» (pequeñas frente al Russell 2000, grandes frente al S&amp;P 500) y tu marcador frente al S&amp;P 500. Dale 12-24 meses con importes que puedas permitirte. Las pequeñas se mueven más que las grandes: espera años malos. Vender por precio rindió peor que el índice: aquí no se manda vender por precio, sino si la empresa deja de cumplir las reglas (tu cartera te avisa).</li>
-        <li><strong>Dividendos (small caps):</strong> empresas pequeñas del Russell 2000 que pagan dividendo y <em>no lo recortan</em>, con caja que lo cubre, poca deuda y sin diluir. La rentabilidad anual es precio + dividendo y se compara con el Russell 2000. <strong>No está probada en el pasado</strong> (faltan las que quebraron). Si una que tienes recorta o deja de pagar el dividendo, «Mi cartera» la marca como tesis rota. Tu cartera de aquí no suma los dividendos que cobres: llévalos aparte.</li>
+        <li><strong>Dividendos (small caps):</strong> empresas pequeñas del Russell 2000 que pagan dividendo y <em>no lo recortan</em>, con caja que lo cubre, poca deuda y sin diluir. La rentabilidad anual es precio + dividendo y se compara con el Russell 2000. <strong>No está probada en el pasado</strong> (faltan las que quebraron). Si una que tienes recorta o deja de pagar el dividendo, «Mi cartera» la marca como tesis rota. Los dividendos que te pagan los calcula Vigía sola (Cartera → Dividendos) y cuentan en tu resultado.</li>
         <li><strong>Autocorrección:</strong> cada mes se repite la prueba histórica con los datos al día y, si el filtro de una sección deja de batir a su índice, se cambia o se pone en pausa. Con el tiempo, además, los resultados reales pueden pausar una sección o dejar fuera del reparto a las VIGILAR, pero solo con 1-2 años de datos y una diferencia clara. Todo queda a la vista en la tarjeta «Autocorrección».</li>
         <li>Los análisis de tesis del bot y los chequeos solo pueden quitar o avisar sobre una candidata, nunca añadirla. Las marcadas «sin IA aún» solo han pasado los números.</li>
         <li>Información automática; no es asesoramiento financiero ni fiscal.</li>
@@ -1338,7 +1353,7 @@
     const msg = document.getElementById("m-form-div-msg");
     if (r.error) { if (msg) msg.innerHTML = `<div class="m-aviso">${esc(r.error)}</div>`; return; }
     divs = [...divs, r.div]; guardar(CLAVE_DIV, divs);
-    abiertos.add("car-div");
+    abiertos.add("car-div"); abiertos.delete("car-div-otra");
     avisar(`Guardado: dividendo de ${r.div.ticker}, ${eur(r.div.eur)}.`, "ok");
   }
 
@@ -1353,7 +1368,7 @@
     });
     const msg = document.getElementById("m-form-msg");
     if (r.error) { msg.innerHTML = `<div class="m-aviso">${esc(r.error)}</div>`; return; }
-    const prueba = M.calcular([...ops, r.op]);
+    const prueba = M.calcular(M.ajustarSplits([...ops, r.op], splitsPublicos(), M.hoyISO()));
     if (prueba.errores.length && !window.confirm(prueba.errores.join("\n") + "\n\n¿Guardar de todas formas?")) return;
     const avisos = r.op.tipo === "compra" ? M.avisosDosMeses(r.op.ticker, ops, r.op.fecha) : [];
     ops = [...ops, r.op]; guardar(CLAVE_OPS, ops);

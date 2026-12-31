@@ -360,8 +360,12 @@ la regla de los 2 meses y el marcador frente al S&P 500.
 - **Gráficos:** en Cartera, tu cartera frente al mismo dinero en el S&P 500 y frente a lo que has puesto (la línea de
   tu cartera se dibuja con un punto por día que abres Vigía, guardado solo en el iPhone) y una barra del reparto por
   sección. En Empresas, una barra de dónde está cada precio entre su mínimo y su máximo del año.
-- **Dividendos cobrados:** se apuntan en Cartera (en €, como llegan a Trading 212) y cuentan en el resultado, por
-  sección y en el marcador.
+- **Dividendos, solos:** una vez al día, `precios.json` trae de Yahoo los dividendos por acción (día de corte, lo que
+  pagó de verdad cada acción, deshaciendo los splits de después, y el cambio euro/dólar de ese día) y los splits de
+  cada empresa de las listas. Vigía calcula en el iPhone los tuyos: acciones que tenías antes del día de corte × lo
+  pagado − 15 % de retención de EE. UU., en euros. Cuentan en el resultado, por sección y en el marcador. Si Trading
+  212 te ingresa otra cifra, se apunta a mano y sustituye a la estimada (misma empresa, de 10 días antes a 75 después
+  del corte). Los splits también ajustan las acciones de tu cartera (tras un 2×1, el doble a la mitad de precio).
 - **Copia de tus compras en iCloud (script v12):** cada compra con la cuenta real queda también en iCloud Drive
   (Scriptable → `vigia-compras.json`). «Copiar todas las compras para Vigía» + «Pegar compra del iPhone» recupera la
   cartera si se borra (o en un iPhone nuevo), sin repetir lo que ya está. Si abres Vigía en Safari y no desde el icono

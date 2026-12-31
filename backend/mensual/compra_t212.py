@@ -35,7 +35,7 @@ import json
 import os
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -278,9 +278,77 @@ def rangos_52s(fh, tickers: list[str], previo: dict, ahora: datetime) -> tuple[d
     return rangos, (hoy if nuevos else previo.get("rangos_de"))
 
 
+DIAS_DIVIDENDOS = 400           # cuántos días atrás se piden a Yahoo (lo anterior ya está guardado en precios.json)
+
+
+def _fecha_txt(d) -> str:
+    return f"{d:%Y-%m-%d}"
+
+
+def dividendos_pagados(tickers: list[str], previo: dict, ahora: datetime, fx: float | None,
+                       descargar=None) -> tuple[dict, dict, str | None]:
+    """Dividendos por acción de cada empresa de las listas (Yahoo), una vez al día, para que la web calcule los
+    tuyos con las acciones que tenías el día de corte (sin saber qué tienes: esto es público).
+
+    · dividendos: {ticker: [[día de corte, dólares por acción, dólares por euro de ese día], ...]}. El importe es lo
+      que pagó DE VERDAD cada acción ese día (Yahoo los da rebajados por los splits de después: se deshacen).
+    · splits: {ticker: [[día, factor], ...]} (2 = cada acción pasa a ser 2).
+    Lo de hace más de DIAS_DIVIDENDOS se conserva del precios.json anterior. Si Yahoo falla, se queda lo de ayer
+    y se vuelve a probar en la pasada siguiente."""
+    hoy = _fecha_txt(ahora)
+    divs = {t: v for t, v in (previo.get("dividendos") or {}).items() if t in tickers}
+    spl = {t: v for t, v in (previo.get("splits") or {}).items() if t in tickers}
+    if previo.get("dividendos_de") == hoy or not tickers:
+        return divs, spl, previo.get("dividendos_de")
+    import pandas as pd
+    from .dividendos import descargar_dividendos
+    from .pit import factor_splits
+    desde_txt = _fecha_txt(ahora - timedelta(days=DIAS_DIVIDENDOS))
+    try:
+        datos = (descargar or descargar_dividendos)(tickers, desde_txt)
+    except Exception as e:  # noqa: BLE001
+        print(f"Yahoo no ha dado los dividendos ({type(e).__name__}): se quedan los de la última vez.")
+        return divs, spl, previo.get("dividendos_de")
+    if not datos:
+        print("Yahoo no ha dado los dividendos de ninguna empresa: se quedan los de la última vez.")
+        return divs, spl, previo.get("dividendos_de")
+    for t, d in datos.items():
+        if t not in tickers:
+            continue
+        s_spl = d.get("splits")
+        s_spl = s_spl if s_spl is not None else pd.Series(dtype=float)
+        nuevos_spl = {_fecha_txt(i): round(float(x), 6) for i, x in s_spl.items() if x and float(x) > 0 and float(x) != 1}
+        viejos_spl = {f: x for f, x in (spl.get(t) or []) if f < desde_txt}
+        todos_spl = {**viejos_spl, **nuevos_spl}
+        # Los splits guardados de antes de la ventana también rebajan los dividendos de Yahoo: van todos.
+        serie_spl = pd.Series({pd.Timestamp(f): x for f, x in todos_spl.items()}, dtype=float)
+        fx_de = {v[0]: v[2] for v in (divs.get(t) or []) if len(v) > 2 and v[2]}   # el cambio del día en que se vio
+        nuevos = {}
+        ultimo = None
+        for i, x in (d.get("div") if d.get("div") is not None else pd.Series(dtype=float)).sort_index().items():
+            x = float(x)
+            if not (x > 0):
+                continue
+            if ultimo is not None and (i - ultimo[0]).days < 10 and abs(x - ultimo[1]) <= 0.01 * ultimo[1]:
+                continue                                   # el mismo pago repetido (fallo típico de Yahoo)
+            ultimo = (i, x)
+            f = _fecha_txt(i)
+            real = x * factor_splits(serie_spl, i)
+            nuevos[f] = [f, round(real, 6), fx_de.get(f) or (round(fx, 4) if fx else None)]
+        viejos = {v[0]: v for v in (divs.get(t) or []) if v and v[0] < desde_txt}
+        todos = sorted({**viejos, **nuevos}.values(), key=lambda v: v[0])
+        if todos:
+            divs[t] = [v if v[2] else v[:2] for v in todos]
+        if todos_spl:
+            spl[t] = sorted([[f, x] for f, x in todos_spl.items()])
+    print(f"Dividendos de Yahoo: {len(datos)} de {len(tickers)} empresas con datos, {len(divs)} pagan dividendo.")
+    return divs, spl, hoy
+
+
 def escribir_precios(sal: Path, ahora: datetime, fh, vivos: dict[str, float], fx: float | None) -> dict:
-    """docs/compra/precios.json: precio de ahora de todas las empresas de las listas, más el S&P 500 (SPY) y el
-    cambio euro/dólar. Solo datos públicos. Reutiliza los precios ya pedidos para la lista del mes."""
+    """docs/compra/precios.json: precio de ahora de todas las empresas de las listas, más el S&P 500 (SPY), el
+    cambio euro/dólar, su mínimo y máximo del año y sus dividendos por acción (estos dos, una vez al día). Solo
+    datos públicos. Reutiliza los precios ya pedidos para la lista del mes."""
     previo = {}
     try:
         previo = json.loads((sal / "precios.json").read_text(encoding="utf-8"))
@@ -302,9 +370,15 @@ def escribir_precios(sal: Path, ahora: datetime, fh, vivos: dict[str, float], fx
         if t in rangos:
             lo, hi = rangos[t]
             rangos[t] = [round(min(lo, p), 4), round(max(hi, p), 4)]
+    try:
+        dividendos, splits, dividendos_de = dividendos_pagados(tickers, previo, ahora, fx or previo.get("eurusd"))
+    except Exception as e:  # noqa: BLE001
+        print(f"Sin dividendos nuevos ({type(e).__name__}: {e}): se quedan los de la última vez.")
+        dividendos, splits, dividendos_de = previo.get("dividendos") or {}, previo.get("splits") or {}, previo.get("dividendos_de")
     doc = {"actualizado": ahora.isoformat(timespec="seconds"), "precios_de": f"{ahora:%Y-%m-%d %H:%M} UTC",
            "eurusd": fx or previo.get("eurusd"), "spy": round(nuevos["SPY"], 4) if nuevos.get("SPY") else previo.get("spy"),
-           "precios": precios, "rangos": rangos, "rangos_de": rangos_de}
+           "precios": precios, "rangos": rangos, "rangos_de": rangos_de,
+           "dividendos": dividendos, "splits": splits, "dividendos_de": dividendos_de}
     (sal / "precios.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Precios al día de {len([t for t in tickers if t in nuevos])} de {len(tickers)} empresas de las listas"
           f"{' y del S&P 500' if nuevos.get('SPY') else ''}.")
