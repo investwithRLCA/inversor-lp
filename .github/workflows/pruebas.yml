@@ -26,7 +26,7 @@ jobs:
           node-version: "22"
 
       - name: Cuentas de Vigía (docs/mensual.js)
-        run: node --test tests/
+        run: node --test tests/*.test.js
 
       - name: Se pueden leer todos los JavaScript
         run: for f in docs/*.js; do node --check "$f"; done

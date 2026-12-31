@@ -369,7 +369,7 @@ la regla de los 2 meses y el marcador frente al S&P 500.
 - **Sin cobertura y más ligera:** `docs/sw.js` guarda la página y lo último leído (se abre aunque no haya conexión).
   Las vistas públicas de Supabase se leen con su API REST directamente (fuera la librería de Supabase) y el lector de
   informes (marked) solo se descarga al abrir un «informe completo».
-- **Pruebas:** `node --test tests/` (reparto, euros, dividendos, lo que copia el iPhone) y el workflow «Pruebas», que
+- **Pruebas:** `node --test tests/*.test.js` (reparto, euros, dividendos, lo que copia el iPhone) y el workflow «Pruebas», que
   además comprueba que el script del iPhone lleva el mismo reparto que la web.
 - **Reloj de Supabase:** lanza también la vigilancia de precio (cada 2 h) y el refresco diario (`db/010`), y usa la
   versión 2026-03-10 de la API de GitHub (`db/011`, que además cierra 4 funciones que la clave pública podía llamar).

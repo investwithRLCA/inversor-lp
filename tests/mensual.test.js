@@ -1,5 +1,5 @@
 // Pruebas de las cuentas de Vigía (docs/mensual.js): reparto de la compra, euros, dividendos y lo que copia el
-// iPhone. Se lanzan solas en cada cambio (workflow «Pruebas») y a mano con:  node --test tests/
+// iPhone. Se lanzan solas en cada cambio (workflow «Pruebas») y a mano con:  node --test tests/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const M = require("../docs/mensual.js");
