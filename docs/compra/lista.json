@@ -1,11 +1,11 @@
 {
  "v": 2,
  "script_minimo": 1,
- "mes": "2026-12",
+ "mes": "2027-01",
  "prueba": false,
- "datos_a": "2026-12-01",
- "generado": "2026-12-01T16:36:13+00:00",
- "precios_de": "2026-12-31 21:07 UTC (34 de 34 en vivo)",
+ "datos_a": "2026-12-31",
+ "generado": "2027-01-01T00:34:43+00:00",
+ "precios_de": "2026-12-31 (precios del informe)",
  "eurusd": 1.0585,
  "margen": 0.98,
  "decimales": 3,
@@ -20,6 +20,11 @@
      "precio_usd": 17.57
     },
     {
+     "empresa": "AX",
+     "ticker": "AX_US_EQ",
+     "precio_usd": 78.83
+    },
+    {
      "empresa": "LRN",
      "ticker": "LRN_US_EQ",
      "precio_usd": 78.14
@@ -30,9 +35,14 @@
      "precio_usd": 43.82
     },
     {
-     "empresa": "AX",
-     "ticker": "AX_US_EQ",
-     "precio_usd": 78.83
+     "empresa": "XPEL",
+     "ticker": "XPEL_US_EQ",
+     "precio_usd": 34.14
+    },
+    {
+     "empresa": "NECB",
+     "ticker": "NECB_US_EQ",
+     "precio_usd": 25.49
     },
     {
      "empresa": "EZPW",
@@ -40,34 +50,14 @@
      "precio_usd": 21.65
     },
     {
-     "empresa": "IDT",
-     "ticker": "IDT_US_EQ",
-     "precio_usd": 77.71
-    },
-    {
-     "empresa": "XPEL",
-     "ticker": "XPEL_US_EQ",
-     "precio_usd": 34.14
-    },
-    {
-     "empresa": "BUKS",
-     "ticker": "BUKS_US_EQ",
-     "precio_usd": 4.29
-    },
-    {
-     "empresa": "IBEX",
-     "ticker": "IBEX_US_EQ",
-     "precio_usd": 62.22
-    },
-    {
      "empresa": "TILE",
      "ticker": "TILE_US_EQ",
      "precio_usd": 26.72
     },
     {
-     "empresa": "ELA",
-     "ticker": "ELA_US_EQ",
-     "precio_usd": 10.67
+     "empresa": "IBEX",
+     "ticker": "IBEX_US_EQ",
+     "precio_usd": 62.22
     }
    ],
    "pausada": false,
@@ -91,14 +81,9 @@
      "precio_usd": 274.99
     },
     {
-     "empresa": "QLYS",
-     "ticker": "QLYS_US_EQ",
-     "precio_usd": 250.96
-    },
-    {
-     "empresa": "PCTY",
-     "ticker": "PCTY_US_EQ",
-     "precio_usd": 183.07
+     "empresa": "NVMI",
+     "ticker": "NVMI_US_EQ",
+     "precio_usd": 278.42
     },
     {
      "empresa": "RMD",
@@ -106,14 +91,24 @@
      "precio_usd": 237.44
     },
     {
+     "empresa": "PCTY",
+     "ticker": "PCTY_US_EQ",
+     "precio_usd": 183.07
+    },
+    {
      "empresa": "EXEL",
      "ticker": "EXEL_US_EQ",
      "precio_usd": 67.17
     },
     {
-     "empresa": "TEL",
-     "ticker": "TEL_US_EQ",
-     "precio_usd": 211.1
+     "empresa": "TAL",
+     "ticker": "TAL_US_EQ",
+     "precio_usd": 9.76
+    },
+    {
+     "empresa": "ADSK",
+     "ticker": "ADSK_US_EQ",
+     "precio_usd": 218.45
     },
     {
      "empresa": "NTES",
@@ -121,9 +116,9 @@
      "precio_usd": 110.09
     },
     {
-     "empresa": "CAMT",
-     "ticker": "CAMT_US_EQ",
-     "precio_usd": 75.5
+     "empresa": "TEL",
+     "ticker": "TEL_US_EQ",
+     "precio_usd": 211.1
     },
     {
      "empresa": "FTI",
@@ -131,14 +126,9 @@
      "precio_usd": 61.91
     },
     {
-     "empresa": "UI",
-     "ticker": "UBNT_US_EQ",
-     "precio_usd": 841.02
-    },
-    {
-     "empresa": "RMBS",
-     "ticker": "RMBS_US_EQ",
-     "precio_usd": 92.99
+     "empresa": "JKHY",
+     "ticker": "JKHY_US_EQ",
+     "precio_usd": 154.92
     },
     {
      "empresa": "ACGL",
@@ -146,9 +136,9 @@
      "precio_usd": 103.16
     },
     {
-     "empresa": "CPAY",
-     "ticker": "FLT_US_EQ",
-     "precio_usd": 461.87
+     "empresa": "AYI",
+     "ticker": "AYI_US_EQ",
+     "precio_usd": 305.07
     }
    ],
    "pausada": false,
@@ -182,24 +172,23 @@
      "precio_usd": 27.31
     },
     {
-     "empresa": "HOG",
-     "ticker": "HOG_US_EQ",
-     "precio_usd": 29.14
-    },
-    {
-     "empresa": "UPBD",
-     "ticker": "RCII_US_EQ",
-     "precio_usd": 30.05
-    },
-    {
      "empresa": "TK",
      "ticker": "TK_US_EQ",
      "precio_usd": 14.21
+    },
+    {
+     "empresa": "GPI",
+     "ticker": "GPI_US_EQ",
+     "precio_usd": 250.64
+    },
+    {
+     "empresa": "CBT",
+     "ticker": "CBT_US_EQ",
+     "precio_usd": 61.57
     }
    ],
    "pausada": false,
    "quitadas_no_en_trading212": []
   }
- },
- "actualizado": "2026-12-31T21:07:29+00:00"
+ }
 }
